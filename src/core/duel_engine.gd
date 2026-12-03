@@ -23,6 +23,8 @@ var turn_1_both_refill: bool = false
 # Active combat context during COMBAT_GUARD / FLICKER_PEEK
 var combat_ctx: Dictionary = {}
 var event_log: Array[String] = []
+var last_event: Dictionary = {}
+var _event_seq: int = 0
 
 
 static func shuffle_cards(cards: Array[CardInstance], p_rng: RandomNumberGenerator) -> void:
@@ -42,6 +44,8 @@ func start_match(hero_0_id: StringName, hero_1_id: StringName, seed_value: int =
 	all_cards.clear()
 	event_log.clear()
 	combat_ctx.clear()
+	last_event.clear()
+	_event_seq = 0
 	winner = -1
 	win_reason = ""
 	turn_number = 1
@@ -124,6 +128,16 @@ func channel_card(player_idx: int, card_uid: int) -> bool:
 		card.def.charge,
 		DuelTypes.style_name(card.def.style),
 	])
+	_event_seq += 1
+	last_event = {
+		"seq": _event_seq,
+		"turn": turn_number,
+		"kind": "channel",
+		"actor_idx": player_idx,
+		"card": card,
+		"charge": card.def.charge,
+		"style": card.def.style,
+	}
 	state_changed.emit()
 	return true
 
@@ -222,6 +236,15 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 			var oc_drawn: int = _draw_cards(player_idx, card.def.overclock_draw_on_play)
 			_log("%s Overclock bonus: drew %d card(s)." % [card.def.display_name, oc_drawn])
 		_move_to_scrap_or_exile(p, p.limbo, card)
+		_event_seq += 1
+		last_event = {
+			"seq": _event_seq,
+			"turn": turn_number,
+			"kind": "technique",
+			"actor_idx": player_idx,
+			"card": card,
+			"from_chamber": from_chamber,
+		}
 		_check_victory()
 		state_changed.emit()
 		return true
@@ -304,6 +327,7 @@ func activate_signature(player_idx: int) -> bool:
 		atk_power += p.next_attack_bonus_power
 		p.next_attack_bonus_power = 0
 
+	var sig_ignores_shield: bool = (p.hero.signature_id == &"flicker_cut")
 	p.attacks_played_this_turn += 1
 	combat_ctx = {
 		"attacker_idx": player_idx,
@@ -315,11 +339,16 @@ func activate_signature(player_idx: int) -> bool:
 		"attack_power": atk_power,
 		"sync_active": false,
 		"from_chamber": false,
-		"ignore_shield": false,
+		"ignore_shield": sig_ignores_shield,
 		"on_hit_summary": p.hero.signature_text,
 	}
 	phase = DuelTypes.TurnPhase.COMBAT_GUARD
-	_log("%s activates Signature: %s (%d Power)!" % [p.hero.display_name, p.hero.signature_name, atk_power])
+	_log("%s activates Signature: %s (%d Power%s)!" % [
+		p.hero.display_name,
+		p.hero.signature_name,
+		atk_power,
+		", Ignores Shield" if sig_ignores_shield else "",
+	])
 	state_changed.emit()
 	return true
 
@@ -354,16 +383,21 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 	var atk_p: PlayerState = players[atk_idx]
 	var def_p: PlayerState = players[defender_idx]
 	var atk_card: CardInstance = combat_ctx.get("card", null) as CardInstance
+	var atk_name_saved: String = String(combat_ctx.get("attack_name", "Attack"))
 	var atk_power: int = int(combat_ctx["attack_power"])
 	var ignore_shield: bool = bool(combat_ctx["ignore_shield"])
+	var pre_def_shield: int = def_p.shield
 
 	var total_guard: int = 0
 	var guard_names: Array[String] = []
+	var committed_guard_cards: Array[CardInstance] = []
 	var chamber_counter_card: CardInstance = null
+	var counter_damage_dealt: int = 0
 
 	for uid: int in hand_uids:
 		var gc: CardInstance = def_p.find_in_hand(uid)
 		_move_card(gc, def_p.hand, def_p.limbo, DuelTypes.Zone.LIMBO)
+		committed_guard_cards.append(gc)
 		total_guard += gc.get_effective_guard(false)
 		guard_names.append("%s (%d)" % [gc.def.display_name, gc.get_effective_guard(false)])
 
@@ -385,9 +419,9 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 	if chamber_counter_card != null and chamber_counter_card.def.has_chamber_counter():
 		if chamber_counter_card.def.chamber_counter_damage > 0:
 			var cc_dmg: int = chamber_counter_card.def.chamber_counter_damage
-			var dealt: int = _deal_damage_to_hero(atk_idx, cc_dmg, false)
+			counter_damage_dealt = _deal_damage_to_hero(atk_idx, cc_dmg, false)
 			_log("Chamber Counter! %s reflects %d damage to %s." % [
-				chamber_counter_card.def.display_name, dealt, atk_p.hero.display_name
+				chamber_counter_card.def.display_name, counter_damage_dealt, atk_p.hero.display_name
 			])
 		if chamber_counter_card.def.chamber_counter_draw > 0:
 			_draw_cards(defender_idx, chamber_counter_card.def.chamber_counter_draw)
@@ -395,6 +429,23 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 				def_p.hero.display_name, chamber_counter_card.def.chamber_counter_draw
 			])
 		if _check_victory():
+			_event_seq += 1
+			last_event = {
+				"seq": _event_seq,
+				"turn": turn_number,
+				"kind": "combat_resolved",
+				"attacker_idx": atk_idx,
+				"defender_idx": defender_idx,
+				"atk_card": atk_card,
+				"attack_name": atk_name_saved,
+				"attack_power": atk_power,
+				"guard_cards": committed_guard_cards,
+				"chamber_card": chamber_counter_card,
+				"total_guard": total_guard,
+				"shield_absorbed": 0,
+				"hp_damage": 0,
+				"counter_damage": counter_damage_dealt,
+			}
 			_cleanup_combat_limbo(atk_p, def_p)
 			state_changed.emit()
 			return true
@@ -409,6 +460,25 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 		])
 	else:
 		_log("Attack fully blocked!")
+
+	var shield_absorbed: int = maxi(0, pre_def_shield - def_p.shield)
+	_event_seq += 1
+	last_event = {
+		"seq": _event_seq,
+		"turn": turn_number,
+		"kind": "combat_resolved",
+		"attacker_idx": atk_idx,
+		"defender_idx": defender_idx,
+		"atk_card": atk_card,
+		"attack_name": atk_name_saved,
+		"attack_power": atk_power,
+		"guard_cards": committed_guard_cards,
+		"chamber_card": chamber_counter_card,
+		"total_guard": total_guard,
+		"shield_absorbed": shield_absorbed,
+		"hp_damage": hp_damage_dealt,
+		"counter_damage": counter_damage_dealt,
+	}
 
 	var needs_flicker_peek: bool = false
 	if hp_damage_dealt > 0 and not _check_victory():
@@ -688,6 +758,7 @@ func _finish_turn_and_advance() -> void:
 	active_player = 1 - active_player
 	turn_number += 1
 	turn_had_meaningful_action = false
+	last_event.clear()
 	phase = DuelTypes.TurnPhase.MAIN
 
 	# Start Phase of new active player

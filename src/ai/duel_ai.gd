@@ -307,7 +307,7 @@ static func _build_play_plan(
 					var sh: int = int(op_dict.get("amount", 0))
 					raw_value += float(sh) * 1.30
 					if card.def.has_chamber_counter() and p.chamber == null and not from_chamber:
-						raw_value -= 1.2 # Prefer saving to Chamber at end of turn!
+						raw_value -= 1.85 # Save Chamber Counter traps to set face-down at End of Turn!
 				"heal":
 					var h_amt: int = int(op_dict.get("amount", 0)) + card.overclock_stacks * card.def.overclock_buff_per_stack
 					var missing: int = p.max_hp - p.hp
@@ -359,7 +359,8 @@ static func _build_signature_plan(engine: DuelEngine, player_idx: int) -> Dictio
 				pwr += 1
 	var raw_val: float = float(pwr) * 1.25
 	if p.hero.signature_id == &"flicker_cut":
-		raw_val += 1.6
+		var opp_p: PlayerState = engine.players[1 - player_idx]
+		raw_val += 1.6 + (0.65 if opp_p.shield > 0 else 0.0)
 	elif p.hero.signature_id == &"grudge_hook" and p.took_hp_damage_since_last_turn:
 		raw_val += 1.0
 	elif p.hero.signature_id == &"arcane_volley" and p.cards_channeled_this_turn == 0 and p.hand.size() >= 2:

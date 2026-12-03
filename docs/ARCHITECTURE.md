@@ -33,7 +33,8 @@ scenes/main.tscn (DuelScreen Control)
 | `src/core/card_instance.gd`, `player_state.gd` | Per-match mutable card & Hero zone/charge/cycle state (including `public_channel_batches`) | [duel-loop](features/duel-loop/implementation.md), [card-mechanics](features/card-mechanics/implementation.md) |
 | `src/core/duel_engine.gd` | Deterministic turn/combat state machine, single effect interpreter, invariant & state-hash checks | [duel-loop](features/duel-loop/implementation.md), [card-mechanics](features/card-mechanics/implementation.md) |
 | `src/ai/duel_ai.gd` | Utility-scored rival evaluating all `2^N` Guard subsets, On-Hit threats, Sync/Spell-Weave/Revenge, and Overclock scaling | [duel-loop](features/duel-loop/testing.md) |
-| `src/ui/duel_theme.gd`, `card_widget.gd`, `duel_screen.gd` | *Arcane*-punk `Theme`, multi-use `CardWidget`, Rival Channel Sections, hover inspect, hidden Combat Log, and Card Codex | [duel-hud](features/duel-hud/implementation.md) |
+| `src/ui/duel_theme.gd`, `card_emblem.gd`, `card_widget.gd`, `duel_screen.gd` | *Arcane*-punk `Theme`, procedural vector card emblems, `.gdshader` foil/backdrop/ward VFX, hover/deal tweens, trauma shake, Rival Channel Sections, and modals | [duel-hud](features/duel-hud/implementation.md) |
+| `assets/art/`, `assets/shaders/` | `512×512` Hero portraits (`asset-manifest.json`, `art-direction-brief.md`) and Godot 4 `canvas_item` shaders (`overclock_foil`, `arena_backdrop`, `portrait_frame`) | [duel-hud](features/duel-hud/implementation.md) |
 | `tools/balance_profiler.gd` | Headless round-robin balance & problematic-card telemetry runner (`OH IWD`, `Play Lift`, `[DEAD PLAY]`) | [card-mechanics](features/card-mechanics/testing.md) |
 
 ## 4. Cross-cutting conventions

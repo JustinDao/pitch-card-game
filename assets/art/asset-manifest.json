@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "assets/art/art-direction-brief.md",
+  "assets": [
+    {
+      "id": "hero-portrait-sera",
+      "role": "Hero portrait (Sera, Foundry Enforcer)",
+      "path": "assets/art/heroes/sera.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x512",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "Style seed anchor following assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "balance-and-art-pass"
+      }
+    },
+    {
+      "id": "hero-portrait-kade",
+      "role": "Hero portrait (Kade, Nightwire Blade)",
+      "path": "assets/art/heroes/kade.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x512",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent (referenced against sera.png)",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "Generated from sera.png style reference per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "balance-and-art-pass"
+      }
+    },
+    {
+      "id": "hero-portrait-lyra",
+      "role": "Hero portrait (Lyra, Spark Alchemist)",
+      "path": "assets/art/heroes/lyra.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x512",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent (referenced against sera.png)",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "Generated from sera.png style reference per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "balance-and-art-pass"
+      }
+    },
+    {
+      "id": "hero-portrait-vane",
+      "role": "Hero portrait (Vane, Pit Sovereign)",
+      "path": "assets/art/heroes/vane.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x512",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent (referenced against sera.png)",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "Generated from sera.png style reference per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "balance-and-art-pass"
+      }
+    }
+  ]
+}

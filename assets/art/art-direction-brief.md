@@ -1,0 +1,48 @@
+# Art direction brief
+
+## Game frame
+
+- Player fantasy: Street-pit martial fighters, magitech engineers, shadow assassins, and chem-alchemists clashing in high-stakes underground 1v1 duels.
+- Core verbs: Play (Strike / Technique), Guard, Channel, Overclock, Chamber.
+- Engine and renderer: Godot 4.3 (`Forward Plus`), 2D `Control` / `CanvasItem` pipeline.
+- Target platforms: Desktop first (macOS / Windows).
+- Camera/view/facing: Front-facing 1v1 tabletop HUD; Hero portraits use dynamic three-quarter bust framing facing inward toward the arena.
+- Native viewport and common display scale: `1920x1080` baseline (`canvas_items` / `expand`).
+- Typical asset size on screen: Hero portraits at `96x96`–`128x128` on HUD bars and `136x136` on Hero Select cards; vector card emblems at `168x68` inside `CardWidget`.
+
+## Visual system
+
+- Shape language: Faceted angular brushwork, bold graphic planes, industrial brass fittings paired with glowing magitech conduits.
+- Silhouette priorities: Unmistakable head/shoulder silhouette + signature weapon/gear read at `96x96` thumbnail scale.
+- Value structure: Deep low-key charcoal-navy backdrop (`#0b0f19`–`#151c2c`, 15–25% value) pushing a high-contrast lit face and glowing Syndicate accent rim (`75–95%` value).
+- Palette roles and exact swatches:
+  - Backdrop darks: `#0b0f19`, `#131926`, `#1b2438`
+  - Industrial brass neutral: `#b68f40`, `#f5b700`
+  - Hex (Arcane-Tech): `#38bdf8` (cyan-blue)
+  - Brawl (Martial): `#f97316` (ember-orange)
+  - Shadow (Nightwire): `#a855f7` (violet)
+  - Chem (Alchemical): `#22c55e` / `#2ec4b6` (toxic emerald / teal)
+- Materials and surface cues: Hand-painted gouache/oil planes on matte metal, worn leather wraps, etched brass, and luminous glass/plasma cores.
+- Edge/line treatment: Subtle dark ink contour lines (`1.5–2px` visual weight) separating character planes from the atmospheric dark background.
+- Lighting direction and contrast: Dramatic dual-source lighting — warm industrial key light from upper-left + saturated Syndicate rim/under-glow from lower-right.
+- Detail density and focal hierarchy: 70% detail concentrated on eyes, expression, and glowing signature gear; background kept atmospheric and uncluttered.
+- Motion character: Snappy, weighty martial impacts (`TRANS_BACK` pops, decaying trauma shake, holographic Overclock foil sweep).
+- Explicit exclusions: No text, watermarks, UI borders, card frames, modern firearms, photorealism, anime chibi proportions, or flat white backgrounds.
+
+## Technical contract
+
+- Asset dimensions/aspect: `512x512` (`1:1` square) normalized PNGs for Hero portraits; procedural resolution-independent vector `_draw()` emblems + `.gdshader` effects for the 56 cards.
+- Alpha/background: Full-bleed square portrait (`alpha: false`, dark atmospheric `#0e1320` vignette backdrop framed cleanly inside rounded Godot `PanelContainer` clip boxes).
+- Grid/tile/frame size: Single static portrait per Hero (`frames: 1`), animated via shader flash and `Control` tweens.
+- Anchor/pivot/baseline: Centered (`0.5, 0.5`), eyes positioned in upper-middle third (`38%–45%` from top).
+- Filtering/mipmaps/compression: Linear filtering with mipmaps enabled (`Lossless` / `VRAM Uncompressed` at `512x512` = ~1 MB per Hero).
+- Color space: sRGB.
+- Texture/poly/material budgets: 4 × `512x512` PNGs (< 4 MB total VRAM) + 2 lightweight `canvas_item` shaders.
+- Naming and folders: `assets/art/heroes/<hero_id>.png`, `assets/shaders/<effect>.gdshader`, `src/ui/card_emblem.gd`.
+
+## Visual target
+
+- Approved seed/reference paths: `assets/art/heroes/sera.png` (style anchor for `kade.png`, `lyra.png`, `vane.png`).
+- Required do/don't examples: Keep consistent three-quarter bust crop, painted planar brushwork, and `#0e1320` dark atmospheric backdrop across all 4 portraits; avoid baked borders or text.
+- Native-scale gameplay capture: Verified via Godot `--write-movie` on Hero Select and Duel Board.
+- Approval owner/date: Prototype hybrid pass · 2026-12-03.

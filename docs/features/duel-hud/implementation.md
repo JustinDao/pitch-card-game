@@ -12,8 +12,10 @@ Built with responsive `Control` containers (`HBoxContainer`, `VBoxContainer`, `M
 |---|---|
 | `scenes/main.tscn` | Root Full-Rect `Control` mounting `DuelScreen` |
 | `src/ui/duel_theme.gd` | Dark *Arcane*-punk `Theme`, `StyleBoxFlat` builders, and high-contrast focus borders |
-| `src/ui/card_widget.gd` | Reusable multi-use card widget (Cost, Style, Charge, Overclock badge, Play/Channel/Guard controls, static preview mode) |
-| `src/ui/duel_screen.gd` | Event-driven board layout, 4-Hero selector, Rival Channel Stack Sections, Personal Cycle Tracker, floating hover card preview, hidden-by-default BBCode Combat Log modal, Card Codex modal, Scrap modal, and Concede menu |
+| `src/ui/card_emblem.gd` | Procedural multi-layered vector art plate rendering Syndicate crests and 11 weapon/spell silhouettes |
+| `src/ui/card_widget.gd` | Reusable multi-use card widget with `CardEmblem`, Overclock holographic foil shader, and `create_tween()` hover/deal animations |
+| `src/ui/duel_screen.gd` | Event-driven board layout, Hero portraits, Combat Clash arena display, trauma screen shake, floating damage/shield/block popups, Rival Channel Sections, hover preview, hidden Combat Log, and Card Codex |
+| `assets/art/`, `assets/shaders/` | `512×512` Hero portraits + `asset-manifest.json` + `overclock_foil.gdshader`, `arena_backdrop.gdshader`, and `portrait_frame.gdshader` |
 
 ## Data and config
 

@@ -7,6 +7,7 @@ extends Resource
 @export var primary_style: DuelTypes.Style = DuelTypes.Style.HEX
 @export var secondary_style: DuelTypes.Style = DuelTypes.Style.BRAWL
 @export var accent_color: Color = Color("#3a86ff")
+@export var portrait_path: String = ""
 
 @export var signature_name: String = ""
 @export var signature_cost: int = 1

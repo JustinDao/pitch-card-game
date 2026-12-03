@@ -107,8 +107,10 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"knuckle_check", "Knuckle Check", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		0, 4, 3, 1, "On-Hit: Gain Shield 1."
+		0, 3, 3, 1, "Sync [Hex]: +1 Power. On-Hit: Gain Shield 1."
 	)
+	c.sync_style = DuelTypes.Style.HEX
+	c.sync_bonus_power = 1
 	c.ops = [{"when": "on_hit", "op": "shield", "amount": 1}]
 
 	c = _make_card(
@@ -119,7 +121,7 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"guard_breaker", "Guard Breaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		2, 6, 3, 1, "Sync [Hex]: Ignores Shield. On-Hit: Flush enemy Chamber."
+		2, 7, 3, 1, "Sync [Hex]: Ignores Shield. On-Hit: Flush enemy Chamber."
 	)
 	c.sync_style = DuelTypes.Style.HEX
 	c.sync_unpreventable = true
@@ -197,15 +199,15 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"nerve_strike", "Nerve Strike", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		1, 4, 3, 1, "On-Hit: Enemy discards 1 random card next Main Phase."
+		1, 3, 3, 1, "On-Hit: Enemy discards 1 random card next Main Phase."
 	)
 	c.ops = [{"when": "on_hit", "op": "queue_enemy_discard", "amount": 1}]
 
 	c = _make_card(
 		&"mirage_riposte", "Mirage Riposte", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 2. Chamber Counter: Deal 2 dmg & draw 1."
+		0, 0, 3, 1, "Gain Shield 2. Chamber Counter: Deal 1 dmg & draw 1."
 	)
-	c.chamber_counter_damage = 2
+	c.chamber_counter_damage = 1
 	c.chamber_counter_draw = 1
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
 
@@ -231,7 +233,7 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"throat_seeker", "Throat Seeker", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		2, 6, 3, 1, "On-Hit: Scrap face-down card in enemy Chamber."
+		2, 7, 3, 1, "On-Hit: Scrap face-down card in enemy Chamber."
 	)
 	c.ops = [{"when": "on_hit", "op": "scrap_enemy_chamber"}]
 
@@ -263,10 +265,9 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"execution_wire", "Execution Wire", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		2, 7, 3, 1, "Chambered: +2 Power if enemy has <= 10 HP."
+		2, 7, 3, 1, "Chambered: +2 Power."
 	)
 	c.chambered_bonus_power = 2
-	c.chambered_low_hp_threshold = 10
 
 
 static func _register_lyra_cards() -> void:
@@ -293,7 +294,7 @@ static func _register_lyra_cards() -> void:
 
 	c = _make_card(
 		&"aether_lance", "Aether Lance", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
-		2, 5, 3, 1, "Sync [Chem]: +1 Power. On-Hit: Draw 1 card."
+		2, 4, 3, 1, "Sync [Chem]: +1 Power. On-Hit: Draw 1 card."
 	)
 	c.sync_style = DuelTypes.Style.CHEM
 	c.sync_bonus_power = 1
@@ -310,11 +311,10 @@ static func _register_lyra_cards() -> void:
 
 	c = _make_card(
 		&"acid_arc", "Acid Arc", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		1, 4, 3, 1, "On-Hit: Deal 1 bonus Chem dmg & enemy Signature costs +1."
+		1, 4, 3, 1, "On-Hit: Deal 1 bonus Chem dmg."
 	)
 	c.ops = [
 		{"when": "on_hit", "op": "bonus_damage", "amount": 1},
-		{"when": "on_hit", "op": "tax_enemy_signature", "amount": 1},
 	]
 
 	c = _make_card(
@@ -326,9 +326,8 @@ static func _register_lyra_cards() -> void:
 
 	c = _make_card(
 		&"shimmer_burst", "Shimmer Burst", DuelTypes.Style.CHEM, DuelTypes.CardType.TECHNIQUE,
-		1, 0, 2, 2, "Draw 2 cards. Overclock: Costs 0 instead."
+		1, 0, 2, 2, "Draw 2 cards."
 	)
-	c.overclock_zero_cost = true
 	c.ops = [{"when": "on_play", "op": "draw", "amount": 2}]
 
 	c = _make_card(
@@ -347,11 +346,10 @@ static func _register_lyra_cards() -> void:
 
 	c = _make_card(
 		&"neuro_solvent", "Neuro-Solvent", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		2, 6, 3, 1, "Sync [Hex]: Ignores Shield. On-Hit: Flush enemy Chamber."
+		2, 5, 2, 2, "On-Hit: Enemy Signature costs +1 next turn. Overclock: +2 Power."
 	)
-	c.sync_style = DuelTypes.Style.HEX
-	c.sync_unpreventable = true
-	c.ops = [{"when": "on_hit", "op": "flush_enemy_chamber"}]
+	c.overclock_power_per_stack = 2
+	c.ops = [{"when": "on_hit", "op": "tax_enemy_signature", "amount": 1}]
 
 	c = _make_card(
 		&"singularity_cannon", "Singularity Cannon", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
@@ -378,16 +376,13 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"pit_clinch", "Pit Clinch", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		1, 4, 3, 1, "On-Hit: Gain Shield 1 & enemy Signature costs +1."
+		1, 4, 3, 1, "On-Hit: Gain Shield 2."
 	)
-	c.ops = [
-		{"when": "on_hit", "op": "shield", "amount": 1},
-		{"when": "on_hit", "op": "tax_enemy_signature", "amount": 1},
-	]
+	c.ops = [{"when": "on_hit", "op": "shield", "amount": 2}]
 
 	c = _make_card(
 		&"blackout_slam", "Blackout Slam", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		2, 6, 3, 1, "On-Hit: Scrap face-down card in enemy Chamber."
+		2, 7, 3, 1, "On-Hit: Scrap face-down card in enemy Chamber."
 	)
 	c.ops = [{"when": "on_hit", "op": "scrap_enemy_chamber"}]
 
@@ -407,7 +402,7 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"shadow_feint", "Shadow Feint", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 2, "Gain Shield 2. Chamber Counter: Draw 1 card."
+		0, 0, 2, 2, "Gain Shield 2. Chamber Counter: Draw 1 card."
 	)
 	c.chamber_counter_draw = 1
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
@@ -420,7 +415,7 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"ambush_garrote", "Ambush Garrote", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		2, 6, 2, 2, "Chambered: Costs 1 less Charge. Overclock: +2 Power."
+		2, 5, 2, 2, "Chambered: Costs 1 less Charge. Overclock: +2 Power."
 	)
 	c.chambered_cost_reduction = 1
 	c.overclock_power_per_stack = 2
@@ -457,20 +452,20 @@ static func _register_common_cards() -> void:
 
 	c = _make_card(
 		&"emp_scrambler", "EMP Scrambler", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Strip enemy Shield & gain Shield 1. Overclock: Draw 1 card."
+		0, 0, 2, 2, "Strip enemy Shield & gain Shield 2. Overclock: Draw 1 card."
 	)
 	c.overclock_draw_on_play = 1
 	c.ops = [
 		{"when": "on_play", "op": "strip_enemy_shield"},
-		{"when": "on_play", "op": "shield", "amount": 1},
+		{"when": "on_play", "op": "shield", "amount": 2},
 	]
 
 	c = _make_card(
 		&"stitched_medkit", "Stitched Med-Kit", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Restore 2 HP (up to 20). Overclock: +1 HP restored per stack."
+		0, 0, 2, 2, "Restore 3 HP (up to 20). Overclock: +1 HP restored per stack."
 	)
 	c.overclock_buff_per_stack = 1
-	c.ops = [{"when": "on_play", "op": "heal", "amount": 2, "add_overclock_buff": true}]
+	c.ops = [{"when": "on_play", "op": "heal", "amount": 3, "add_overclock_buff": true}]
 
 	c = _make_card(
 		&"scrap_buckler", "Scrap Buckler", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
@@ -521,6 +516,7 @@ static func _register_heroes() -> void:
 	sera.primary_style = DuelTypes.Style.HEX
 	sera.secondary_style = DuelTypes.Style.BRAWL
 	sera.accent_color = Color("#e07a2f")
+	sera.portrait_path = "res://assets/art/heroes/sera.png"
 	sera.signature_id = &"piston_jab"
 	sera.signature_name = "Piston Jab"
 	sera.signature_cost = 2
@@ -549,11 +545,12 @@ static func _register_heroes() -> void:
 	kade.primary_style = DuelTypes.Style.SHADOW
 	kade.secondary_style = DuelTypes.Style.CHEM
 	kade.accent_color = Color("#9d4edd")
+	kade.portrait_path = "res://assets/art/heroes/kade.png"
 	kade.signature_id = &"flicker_cut"
 	kade.signature_name = "Flicker Cut"
 	kade.signature_cost = 1
 	kade.signature_power = 1
-	kade.signature_text = "Cost 1 (1/turn): 1 Power Attack. On-Hit: Peek top of Deck; may Channel to bottom (triggers Overclock)."
+	kade.signature_text = "Cost 1 (1/turn): 1 Power Attack (Ignores Shield). On-Hit: Peek top of Deck; may Channel to bottom (triggers Overclock)."
 	kade.starter_card_ids = [
 		&"monowire_slash",
 		&"nerve_strike",
@@ -577,6 +574,7 @@ static func _register_heroes() -> void:
 	lyra.primary_style = DuelTypes.Style.HEX
 	lyra.secondary_style = DuelTypes.Style.CHEM
 	lyra.accent_color = Color("#2ec4b6")
+	lyra.portrait_path = "res://assets/art/heroes/lyra.png"
 	lyra.signature_id = &"arcane_volley"
 	lyra.signature_name = "Arcane Volley"
 	lyra.signature_cost = 1
@@ -605,6 +603,7 @@ static func _register_heroes() -> void:
 	vane.primary_style = DuelTypes.Style.BRAWL
 	vane.secondary_style = DuelTypes.Style.SHADOW
 	vane.accent_color = Color("#e11d48")
+	vane.portrait_path = "res://assets/art/heroes/vane.png"
 	vane.signature_id = &"grudge_hook"
 	vane.signature_name = "Grudge Hook"
 	vane.signature_cost = 2

@@ -16,6 +16,7 @@ func run_all_tests() -> void:
 	await process_frame
 	var suite: Array[String] = [
 		"test_catalog_integrity",
+		"test_art_assets_shaders_and_game_feel",
 		"test_shuffle_uniformity_chi_square",
 		"test_deterministic_seed_replay",
 		"test_overclock_sync_chamber_undo_and_concede",
@@ -67,6 +68,52 @@ func test_catalog_integrity() -> bool:
 	var d0: Array[CardInstance] = CardCatalog.build_starter_deck(&"sera", 0, 1)
 	d0[0].apply_overclock()
 	check(d0[1].overclock_stacks == 0, "instances_do_not_share_mutable_state")
+	return true
+
+
+# ---------------------------------------------------------------------------
+# 1b. Hero Portraits, Shader Compilation, Vector Emblems, & Trauma Decay
+# ---------------------------------------------------------------------------
+func test_art_assets_shaders_and_game_feel() -> bool:
+	CardCatalog.ensure_initialized()
+
+	# 1. Verify all 4 Hero portraits exist and load at 512x512
+	for h: HeroDef in CardCatalog.get_all_heroes():
+		var tex: Texture2D = load(h.portrait_path) as Texture2D
+		check(
+			tex != null and tex.get_width() == 512 and tex.get_height() == 512,
+			"hero_portrait_512x512_%s" % String(h.id)
+		)
+
+	# 2. Force-compile every .gdshader via get_shader_uniform_list() (godot-shaders Pattern 4)
+	var shader_paths: Array[String] = [
+		"res://assets/shaders/overclock_foil.gdshader",
+		"res://assets/shaders/arena_backdrop.gdshader",
+		"res://assets/shaders/portrait_frame.gdshader",
+	]
+	for sp: String in shader_paths:
+		var sh: Shader = load(sp) as Shader
+		check(sh != null, "shader_loads_%s" % sp.get_file())
+		if sh != null:
+			var uniforms: Array = sh.get_shader_uniform_list()
+			check(uniforms.size() >= 2, "shader_compiles_with_uniforms_%s" % sp.get_file())
+
+	# 3. Verify trauma-based screen shake decays cleanly back to exact zero offset (game-feel Step 7)
+	var packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	var ui := packed.instantiate() as DuelScreen
+	root.add_child(ui)
+	await process_frame
+	ui.fast_ai = false
+	ui.add_trauma(0.5)
+	check(ui.trauma > 0.0, "trauma_registered")
+	ui._process(0.1)
+	ui._process(1.0)
+	check(
+		ui.trauma == 0.0 and is_zero_approx(ui.outer_margin.offset_left) and is_zero_approx(ui.outer_margin.offset_top),
+		"trauma_decays_to_exact_rest"
+	)
+	ui.free()
+	await process_frame
 	return true
 
 
@@ -197,7 +244,20 @@ func test_overclock_sync_chamber_undo_and_concede() -> bool:
 	check(oc_card.overclock_stacks == 1 and oc_card.get_base_power() == 8, "overdrive_meteor_overclocked_to_8_pwr")
 	check(s0.known_bottom_uids.has(oc_card.uid), "cycle_tracker_records_channeled_card")
 
-	# Concede anytime mid-guard
+	# Concede anytime mid-guard + verify Kade's Flicker Cut pierces enemy Shield
+	var eng_pierce := DuelEngine.new()
+	eng_pierce.start_match(&"kade", &"lyra", 302, 0)
+	eng_pierce.players[0].charge_pips = [DuelTypes.Style.SHADOW]
+	eng_pierce.players[1].shield = 2
+	check(eng_pierce.activate_signature(0), "kade_activates_piercing_flicker_cut")
+	check(eng_pierce.submit_guard(1, [], false), "lyra_takes_flicker_cut_with_shield_2")
+	check(
+		eng_pierce.players[1].hp == 19
+		and eng_pierce.players[1].shield == 2
+		and eng_pierce.phase == DuelTypes.TurnPhase.FLICKER_PEEK,
+		"flicker_cut_ignores_shield_and_triggers_peek"
+	)
+
 	var eng3 := DuelEngine.new()
 	eng3.start_match(&"sera", &"kade", 303)
 	eng3.concede(0)
@@ -521,6 +581,30 @@ func test_ui_layout_and_focus_multi_res() -> bool:
 
 		check(vp.gui_get_focus_owner() != null, "duel_board_has_focus_%dx%d" % [sz.x, sz.y])
 		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "all_controls_within_bounds_%dx%d" % [sz.x, sz.y])
+
+		# Verify Hand cards have top headroom inside HandScroll so hover scale never clips top border
+		var hand_scroll := ui.find_child("HandScroll", true, false) as ScrollContainer
+		if hand_scroll != null and ui.hand_box.get_child_count() > 0:
+			var first_cw := ui.hand_box.get_child(0) as Control
+			var headroom_top: float = first_cw.get_global_rect().position.y - hand_scroll.get_global_rect().position.y
+			check(headroom_top >= 12.0, "hand_card_hover_top_headroom_%dx%d" % [sz.x, sz.y], "headroom=%.1f" % headroom_top)
+
+		# Verify Combat Resolved Attack-vs-Guard Clash Spotlight renders cleanly within bounds
+		if not ui.engine.players[0].hand.is_empty():
+			var test_atk := CardInstance.new(8888, CardCatalog.get_card_def(&"knuckle_check"), 0)
+			test_atk.zone = DuelTypes.Zone.HAND
+			ui.engine.players[0].hand.append(test_atk)
+			ui.engine.play_card(0, test_atk.uid)
+			var ai_g_uids: Array[int] = []
+			if not ui.engine.players[1].hand.is_empty():
+				ai_g_uids.append(ui.engine.players[1].hand[0].uid)
+			ui.engine.submit_guard(1, ai_g_uids, false)
+			await process_frame
+			check(
+				String(ui.engine.last_event.get("kind", "")) == "combat_resolved"
+				and _count_offscreen_controls(ui, screen_rect, sz) == 0,
+				"combat_clash_spotlight_within_bounds_%dx%d" % [sz.x, sz.y]
+			)
 
 		# Verify toggling Combat Log modal, Hover Card Preview height, & Codex modal stays inside bounds
 		ui.log_toggle_btn.pressed.emit()
