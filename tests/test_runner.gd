@@ -1,0 +1,575 @@
+extends SceneTree
+
+var passed: int = 0
+var failed: int = 0
+
+
+func _initialize() -> void:
+	await run_all_tests()
+	print("============================================================")
+	print("HEADLESS TEST SUMMARY: %d passed, %d failed" % [passed, failed])
+	print("============================================================")
+	quit(1 if failed > 0 else 0)
+
+
+func run_all_tests() -> void:
+	await process_frame
+	var suite: Array[String] = [
+		"test_catalog_integrity",
+		"test_shuffle_uniformity_chi_square",
+		"test_deterministic_seed_replay",
+		"test_overclock_sync_chamber_undo_and_concede",
+		"test_rival_channel_sections_and_new_heroes",
+		"test_random_bot_10000_actions_zone_invariants",
+		"test_ai_balance_simulation",
+		"test_ui_layout_and_focus_multi_res",
+	]
+	for t: String in suite:
+		var ok: Variant = await call(t)
+		if ok != true:
+			failed += 1
+			push_error("FAIL %s: test did not return true" % t)
+
+
+func check(cond: bool, label: String, detail: String = "") -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		push_error("FAIL [%s]%s" % [label, (": " + detail) if not detail.is_empty() else ""])
+
+
+# ---------------------------------------------------------------------------
+# 1. Catalog & Starter Deck Integrity
+# ---------------------------------------------------------------------------
+func test_catalog_integrity() -> bool:
+	CardCatalog.ensure_initialized()
+	var hero_ids: Array[StringName] = [&"sera", &"kade", &"lyra", &"vane"]
+	for hid: StringName in hero_ids:
+		var h: HeroDef = CardCatalog.get_hero_def(hid)
+		check(h != null, "hero_registered_%s" % String(hid))
+		var d: Array[CardInstance] = CardCatalog.build_starter_deck(hid, 0, 1)
+		check(d.size() == DuelTypes.DECK_SIZE, "%s_deck_size_24" % String(hid), "got %d" % d.size())
+		for inst: CardInstance in d:
+			check(CardCatalog.is_card_legal_for_hero(h, inst.def), "%s_starter_card_legal_%s" % [String(hid), String(inst.def.id)])
+
+	# Common cards are legal for every Hero; ephemeral Surge Cell is never deck-legal
+	var medkit: CardDef = CardCatalog.get_card_def(&"stitched_medkit")
+	var coin: CardDef = CardCatalog.get_card_def(&"surge_cell")
+	var hex_only: CardDef = CardCatalog.get_card_def(&"core_slam")
+	check(medkit.style == DuelTypes.Style.COMMON, "medkit_uses_common_style")
+	for hid: StringName in hero_ids:
+		var h: HeroDef = CardCatalog.get_hero_def(hid)
+		check(CardCatalog.is_card_legal_for_hero(h, medkit), "common_card_legal_for_%s" % String(hid))
+		check(not CardCatalog.is_card_legal_for_hero(h, coin), "surge_cell_not_deck_legal_for_%s" % String(hid))
+	check(not CardCatalog.is_card_legal_for_hero(CardCatalog.get_hero_def(&"kade"), hex_only), "off_style_card_illegal_for_kade")
+
+	var d0: Array[CardInstance] = CardCatalog.build_starter_deck(&"sera", 0, 1)
+	d0[0].apply_overclock()
+	check(d0[1].overclock_stacks == 0, "instances_do_not_share_mutable_state")
+	return true
+
+
+# ---------------------------------------------------------------------------
+# 2. Shuffle Uniformity (24,000 shuffles of 4 cards -> Chi-Square < 41.6)
+# ---------------------------------------------------------------------------
+func test_shuffle_uniformity_chi_square() -> bool:
+	CardCatalog.ensure_initialized()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 987654321
+	var counts: Dictionary = {}
+	var trials: int = 24000
+	var base_def: CardDef = CardCatalog.get_card_def(&"knuckle_check")
+
+	for _t: int in range(trials):
+		var arr: Array[CardInstance] = [
+			CardInstance.new(1, base_def, 0),
+			CardInstance.new(2, base_def, 0),
+			CardInstance.new(3, base_def, 0),
+			CardInstance.new(4, base_def, 0),
+		]
+		DuelEngine.shuffle_cards(arr, rng)
+		var key: String = "%d,%d,%d,%d" % [arr[0].uid, arr[1].uid, arr[2].uid, arr[3].uid]
+		counts[key] = int(counts.get(key, 0)) + 1
+
+	check(counts.size() == 24, "all_24_permutations_seen", "got %d" % counts.size())
+	var expected: float = float(trials) / 24.0
+	var chi_sq: float = 0.0
+	for k: Variant in counts.keys():
+		var obs: float = float(int(counts[k]))
+		var diff: float = obs - expected
+		chi_sq += (diff * diff) / expected
+
+	print("[Shuffle Check] 24,000 4-card shuffles -> Chi-Square = %.2f (threshold < 41.6)" % chi_sq)
+	check(chi_sq < 41.6, "fisher_yates_uniform_chi_square", "chi_sq=%.2f" % chi_sq)
+	return true
+
+
+# ---------------------------------------------------------------------------
+# 3. Deterministic Seed Replay
+# ---------------------------------------------------------------------------
+func test_deterministic_seed_replay() -> bool:
+	var hashes_a: PackedStringArray = _play_seeded_ai_match(424242)
+	var hashes_b: PackedStringArray = _play_seeded_ai_match(424242)
+	check(hashes_a.size() == hashes_b.size() and hashes_a.size() > 5, "replay_step_count_matches")
+	var mismatch: bool = false
+	for i: int in range(mini(hashes_a.size(), hashes_b.size())):
+		if hashes_a[i] != hashes_b[i]:
+			mismatch = true
+			break
+	check(not mismatch, "seed_replay_identical_hashes")
+	return true
+
+
+func _play_seeded_ai_match(seed_val: int) -> PackedStringArray:
+	var eng := DuelEngine.new()
+	eng.start_match(&"sera", &"kade", seed_val)
+	var hashes := PackedStringArray()
+	hashes.append(eng.compute_state_hash())
+	var safety: int = 0
+	while eng.winner == -1 and safety < 500:
+		var p_idx: int = eng.get_priority_player()
+		DuelAI.step(eng, p_idx)
+		hashes.append(eng.compute_state_hash())
+		safety += 1
+	return hashes
+
+
+# ---------------------------------------------------------------------------
+# 4. Mechanics: Pitch + Undo, Overclock, Sync, Chamber Counter Lethal, Flush, Concede
+# ---------------------------------------------------------------------------
+func test_overclock_sync_chamber_undo_and_concede() -> bool:
+	var eng := DuelEngine.new()
+	eng.start_match(&"sera", &"kade", 101)
+	var p0: PlayerState = eng.players[0]
+	var p1: PlayerState = eng.players[1]
+
+	# Force known hand for deterministic unit checks
+	var volt := CardInstance.new(901, CardCatalog.get_card_def(&"volt_uppercut"), 0)
+	var slam := CardInstance.new(902, CardCatalog.get_card_def(&"core_slam"), 0)
+	var vent := CardInstance.new(903, CardCatalog.get_card_def(&"reactor_vent"), 0)
+	var breaker := CardInstance.new(904, CardCatalog.get_card_def(&"guard_breaker"), 0)
+	p0.hand = [volt, slam, vent, breaker]
+	for c: CardInstance in p0.hand:
+		c.zone = DuelTypes.Zone.HAND
+
+	# Channel Volt Uppercut (+2 Hex Charge) -> Undo Channel -> Re-Channel
+	check(eng.channel_card(0, volt.uid), "channel_volt_uppercut")
+	check(p0.total_charge() == 2, "volt_adds_2_hex_charge")
+	check(eng.get_card_effective_cost(0, slam) == 2, "core_slam_sync_cost_reduced_to_2")
+	check(eng.undo_last_channel(0), "undo_channel_succeeds_before_play")
+	check(p0.total_charge() == 0 and p0.find_in_hand(volt.uid) != null, "undo_restores_hand_and_charge")
+
+	# Channel Volt Uppercut again and play Core Slam (3 cost -> 2 cost via Sync [Hex]!)
+	eng.channel_card(0, volt.uid)
+	check(eng.play_card(0, slam.uid), "play_core_slam_with_2_hex_charge")
+	check(not eng.can_undo_channel(0), "undo_disabled_after_playing_card")
+	check(eng.phase == DuelTypes.TurnPhase.COMBAT_GUARD, "entered_combat_guard")
+
+	# Test Chamber Counter lethal preemption: put Iron Stance in Kade's Chamber and set Sera to 2 HP!
+	var stance := CardInstance.new(905, CardCatalog.get_card_def(&"iron_stance"), 1)
+	stance.zone = DuelTypes.Zone.CHAMBER
+	p1.chamber = stance
+	p0.hp = 2
+	check(eng.submit_guard(1, [], true), "kade_flips_chamber_counter")
+	check(p0.hp == 0 and eng.winner == 1, "chamber_counter_lethal_kos_attacker_before_attack_hits")
+
+	# Test Overclock on End Phase stack + Chamber Flush does NOT Overclock
+	var eng2 := DuelEngine.new()
+	eng2.start_match(&"sera", &"kade", 202)
+	var s0: PlayerState = eng2.players[0]
+	var oc_card: CardInstance = null
+	for c: CardInstance in eng2.all_cards:
+		if c.owner_idx == 0 and c.def.id == &"overdrive_meteor":
+			oc_card = c
+			break
+	# Move oc_card into hand if in deck
+	if oc_card.zone == DuelTypes.Zone.DECK:
+		s0.deck.erase(oc_card)
+		var swap_c: CardInstance = s0.hand.pop_back()
+		swap_c.zone = DuelTypes.Zone.DECK
+		s0.deck.append(swap_c)
+		oc_card.zone = DuelTypes.Zone.HAND
+		s0.hand.append(oc_card)
+
+	check(eng2.channel_card(0, oc_card.uid), "channel_overdrive_meteor")
+	check(eng2.begin_end_phase(0), "begin_end_phase")
+	check(oc_card.overclock_stacks == 1 and oc_card.get_base_power() == 8, "overdrive_meteor_overclocked_to_8_pwr")
+	check(s0.known_bottom_uids.has(oc_card.uid), "cycle_tracker_records_channeled_card")
+
+	# Concede anytime mid-guard
+	var eng3 := DuelEngine.new()
+	eng3.start_match(&"sera", &"kade", 303)
+	eng3.concede(0)
+	check(eng3.winner == 1 and eng3.phase == DuelTypes.TurnPhase.GAME_OVER, "concede_anytime_works")
+
+	# Surge Cell ("The Coin") vanishes when pitched OR when guarding (never enters Deck or Scrap)
+	var eng_coin_p := DuelEngine.new()
+	eng_coin_p.start_match(&"sera", &"kade", 404, 1) # Player 1 goes first -> Player 0 gets 4 cards + Surge Cell!
+	check(eng_coin_p.players[1].hand.size() == 3, "going_first_opens_with_3_cards")
+	check(eng_coin_p.players[0].hand.size() == 5, "going_second_opens_with_4_cards_plus_surge_cell")
+	var p0_coin: CardInstance = eng_coin_p.players[0].hand[4]
+	check(p0_coin.def.is_ephemeral and p0_coin.def.id == &"surge_cell", "fifth_card_is_ephemeral_surge_cell")
+
+	# Have Player 1 attack so Player 0 guards with Surge Cell -> vanishes to EXILED!
+	var atk_test := CardInstance.new(990, CardCatalog.get_card_def(&"quickdraw_lunge"), 1)
+	atk_test.zone = DuelTypes.Zone.HAND
+	eng_coin_p.players[1].hand.append(atk_test)
+	eng_coin_p.all_cards.append(atk_test)
+	eng_coin_p.players[1].charge_pips.append(DuelTypes.Style.SHADOW)
+	check(eng_coin_p.play_card(1, atk_test.uid), "p1_plays_lunge_into_coin_guard")
+	check(eng_coin_p.submit_guard(0, [p0_coin.uid], false), "p0_guards_with_surge_cell")
+	check(
+		p0_coin.zone == DuelTypes.Zone.EXILED
+		and not eng_coin_p.players[0].scrap.has(p0_coin)
+		and not eng_coin_p.players[0].deck.has(p0_coin),
+		"surge_cell_vanishes_on_guard"
+	)
+
+	# Also verify channeling Surge Cell on your turn vanishes it at End Phase instead of bottom-stacking
+	var eng_coin_channel := DuelEngine.new()
+	eng_coin_channel.start_match(&"sera", &"kade", 505, 1)
+	eng_coin_channel.begin_end_phase(1)
+	if eng_coin_channel.phase == DuelTypes.TurnPhase.END_CHAMBER:
+		eng_coin_channel.submit_chamber_step(1, false, -1)
+	var p0_coin2: CardInstance = null
+	for hc: CardInstance in eng_coin_channel.players[0].hand:
+		if hc.def.id == &"surge_cell":
+			p0_coin2 = hc
+			break
+	check(p0_coin2 != null and eng_coin_channel.channel_card(0, p0_coin2.uid), "channel_surge_cell_on_turn_2")
+	check(eng_coin_channel.players[0].total_charge() == 1, "surge_cell_grants_1_neutral_charge")
+	check(not eng_coin_channel.players[0].has_sync_available(DuelTypes.Style.HEX, 1), "surge_cell_does_not_trigger_sync")
+	eng_coin_channel.begin_end_phase(0)
+	check(
+		p0_coin2.zone == DuelTypes.Zone.EXILED
+		and not eng_coin_channel.players[0].deck.has(p0_coin2)
+		and not eng_coin_channel.players[0].scrap.has(p0_coin2),
+		"surge_cell_vanishes_on_channel"
+	)
+	return true
+
+
+# ---------------------------------------------------------------------------
+# 4b. Rival Channel Sections (Hidden Intra-Turn Order) + Lyra & Vane Kits
+# ---------------------------------------------------------------------------
+func test_rival_channel_sections_and_new_heroes() -> bool:
+	var eng := DuelEngine.new()
+	eng.start_match(&"lyra", &"vane", 707, 0)
+	var p0: PlayerState = eng.players[0]
+	var p1: PlayerState = eng.players[1]
+
+	# Put 2 distinct cards into Lyra's hand and channel both: Volatile Flask ("V...") then Acid Arc ("A...")
+	var flask := CardInstance.new(951, CardCatalog.get_card_def(&"volatile_flask"), 0)
+	var acid := CardInstance.new(952, CardCatalog.get_card_def(&"acid_arc"), 0)
+	var bolt := CardInstance.new(953, CardCatalog.get_card_def(&"spark_bolt"), 0)
+	var surge := CardInstance.new(954, CardCatalog.get_card_def(&"catalyst_surge"), 0)
+	p0.hand = [flask, acid, bolt, surge]
+	for c: CardInstance in p0.hand:
+		c.zone = DuelTypes.Zone.HAND
+
+	# Play Catalyst Surge (Technique) -> triggers Spell-Weave (+2 Power on Spark Bolt: 3 -> 5 Power!)
+	check(eng.play_card(0, surge.uid), "lyra_plays_catalyst_surge")
+	check(p0.techniques_played_this_turn == 1, "lyra_technique_count_incremented")
+	check(eng.play_card(0, bolt.uid), "lyra_plays_spark_bolt_with_spell_weave")
+	check(int(eng.combat_ctx["attack_power"]) == 5, "spark_bolt_spell_weave_hits_5_power")
+	check(eng.submit_guard(1, [], false), "vane_takes_spark_bolt_hit_to_enable_revenge")
+	check(p1.took_hp_damage_since_last_turn, "vane_revenge_flag_armed_after_hp_loss")
+
+	# Channel Volatile Flask then Acid Arc (2 cards in 1 turn), then fire Arcane Volley (1 + 2 = 3 Power!)
+	check(eng.channel_card(0, flask.uid) and eng.channel_card(0, acid.uid), "lyra_channels_two_cards")
+	check(eng.activate_signature(0), "lyra_activates_arcane_volley")
+	check(int(eng.combat_ctx["attack_power"]) == 3, "arcane_volley_scales_to_3_power_from_2_channels")
+	eng.submit_guard(1, [], false)
+
+	# End turn and stack Volatile Flask BEFORE Acid Arc secretly
+	check(eng.begin_end_phase(0), "lyra_begins_end_phase_with_2_channeled_cards")
+	if eng.phase == DuelTypes.TurnPhase.END_CHANNEL_STACK:
+		check(eng.submit_channel_order(0, [flask.uid, acid.uid]), "lyra_submits_secret_channel_order")
+	if eng.phase == DuelTypes.TurnPhase.END_CHAMBER:
+		eng.submit_chamber_step(0, false, -1)
+
+	# Verify public_channel_batches hides exact order (sorted alphabetically: Acid Arc, Volatile Flask)
+	check(p0.public_channel_batches.size() == 1, "one_public_channel_section_recorded")
+	var batch: Dictionary = p0.public_channel_batches[0]
+	var pub_cards: Array[CardInstance] = batch["cards"]
+	check(
+		bool(batch["is_face_up"])
+		and pub_cards.size() == 2
+		and pub_cards[0].def.display_name == "Acid Arc"
+		and pub_cards[1].def.display_name == "Volatile Flask",
+		"public_section_sorts_cards_alphabetically_to_hide_exact_stack_order"
+	)
+
+	# On Vane's turn, Revenge boosts Bloodied Knuckles from 3 -> 5 Power and Grudge Hook from 3 -> 4 Power!
+	var knux := CardInstance.new(961, CardCatalog.get_card_def(&"bloodied_knuckles"), 1)
+	knux.zone = DuelTypes.Zone.HAND
+	p1.hand.append(knux)
+	check(eng.play_card(1, knux.uid), "vane_plays_bloodied_knuckles_with_revenge")
+	check(int(eng.combat_ctx["attack_power"]) == 5, "bloodied_knuckles_revenge_boosts_to_5_power")
+	eng.submit_guard(0, [], false)
+
+	# Verify partial draw from a 2-card section keeps both card faces listed (only decrements slot_uids)
+	p0.deck = [flask, acid]
+	flask.zone = DuelTypes.Zone.DECK
+	acid.zone = DuelTypes.Zone.DECK
+	p0.hand.clear()
+	var drawn_one: CardInstance = p0.deck.pop_front()
+	drawn_one.zone = DuelTypes.Zone.HAND
+	p0.hand.append(drawn_one)
+	eng._remove_uid_from_tracking(p0, drawn_one.uid)
+	check(
+		p0.public_channel_batches.size() == 1
+		and (p0.public_channel_batches[0]["slot_uids"] as Array).size() == 1
+		and (p0.public_channel_batches[0]["cards"] as Array).size() == 2,
+		"drawing_1_of_2_section_cards_hides_which_specific_card_was_drawn"
+	)
+	var drawn_two: CardInstance = p0.deck.pop_front()
+	eng._remove_uid_from_tracking(p0, drawn_two.uid)
+	check(p0.public_channel_batches.is_empty(), "section_clears_once_all_cards_drawn")
+	return true
+
+
+# ---------------------------------------------------------------------------
+# 5. 10,000 Random Legal Actions Fuzz Test -> Strict Zone Invariant After Every Step
+# ---------------------------------------------------------------------------
+func test_random_bot_10000_actions_zone_invariants() -> bool:
+	var fuzz_rng := RandomNumberGenerator.new()
+	fuzz_rng.seed = 20261202
+	var total_actions: int = 0
+	var matches_run: int = 0
+	var invariant_errors: int = 0
+
+	var hero_ring: Array[StringName] = [&"sera", &"kade", &"lyra", &"vane"]
+	while total_actions < 10000:
+		var eng := DuelEngine.new()
+		var h_a: StringName = hero_ring[matches_run % hero_ring.size()]
+		var h_b: StringName = hero_ring[(matches_run + 1 + (matches_run / 4)) % hero_ring.size()]
+		if h_a == h_b:
+			h_b = hero_ring[(matches_run + 1) % hero_ring.size()]
+		eng.start_match(h_a, h_b, fuzz_rng.randi())
+		matches_run += 1
+
+		var step_guard: int = 0
+		while eng.winner == -1 and step_guard < 400 and total_actions < 10000:
+			_take_random_legal_action(eng, fuzz_rng)
+			total_actions += 1
+			step_guard += 1
+			var err: String = eng.check_zone_invariants()
+			if not err.is_empty():
+				invariant_errors += 1
+				push_error("Zone invariant broken at action %d: %s" % [total_actions, err])
+				break
+
+	print("[Fuzz Check] %d random legal actions across %d matches -> %d zone invariant errors" % [
+		total_actions, matches_run, invariant_errors
+	])
+	check(invariant_errors == 0 and total_actions >= 10000, "10000_random_actions_preserve_zone_invariants")
+	return true
+
+
+func _take_random_legal_action(eng: DuelEngine, r: RandomNumberGenerator) -> void:
+	var p_idx: int = eng.get_priority_player()
+	var p: PlayerState = eng.players[p_idx]
+
+	match eng.phase:
+		DuelTypes.TurnPhase.COMBAT_GUARD:
+			var uids: Array[int] = []
+			for c: CardInstance in p.hand:
+				if r.randf() < 0.4:
+					uids.append(c.uid)
+			var use_ch: bool = (p.chamber != null and r.randf() < 0.4)
+			eng.submit_guard(p_idx, uids, use_ch)
+
+		DuelTypes.TurnPhase.FLICKER_PEEK:
+			eng.resolve_flicker_peek(p_idx, r.randf() < 0.5)
+
+		DuelTypes.TurnPhase.END_CHANNEL_STACK:
+			eng.submit_channel_order(p_idx, [])
+
+		DuelTypes.TurnPhase.END_CHAMBER:
+			var flush_ch: bool = (p.chamber != null and r.randf() < 0.3)
+			var new_uid: int = -1
+			if (p.chamber == null or flush_ch) and not p.hand.is_empty() and r.randf() < 0.7:
+				new_uid = p.hand[r.randi_range(0, p.hand.size() - 1)].uid
+			eng.submit_chamber_step(p_idx, flush_ch, new_uid)
+
+		DuelTypes.TurnPhase.MAIN:
+			var options: Array[Callable] = []
+			for c: CardInstance in p.hand:
+				if eng.can_play_card(p_idx, c.uid):
+					var uid_play: int = c.uid
+					options.append(func() -> void: eng.play_card(p_idx, uid_play))
+				elif p.total_charge() < 4:
+					var uid_channel: int = c.uid
+					options.append(func() -> void: eng.channel_card(p_idx, uid_channel))
+			if p.chamber != null and eng.can_play_card(p_idx, p.chamber.uid):
+				var ch_uid: int = p.chamber.uid
+				options.append(func() -> void: eng.play_card(p_idx, ch_uid))
+			if eng.can_activate_signature(p_idx):
+				options.append(func() -> void: eng.activate_signature(p_idx))
+			options.append(func() -> void: eng.begin_end_phase(p_idx))
+
+			var pick: int = r.randi_range(0, options.size() - 1)
+			options[pick].call()
+
+
+# ---------------------------------------------------------------------------
+# 6. AI vs AI 4-Hero Round-Robin Simulation (240 Matches Alternating P1/P2)
+# ---------------------------------------------------------------------------
+func test_ai_balance_simulation() -> bool:
+	var hero_ids: Array[StringName] = [&"sera", &"kade", &"lyra", &"vane"]
+	var games_per_pair: int = 40 # 6 pairs * 40 = 240 fast CI matches (full 4,800-match audit lives in tools/balance_profiler.gd)
+	var hero_wins: Dictionary = {&"sera": 0, &"kade": 0, &"lyra": 0, &"vane": 0}
+	var hero_games: Dictionary = {&"sera": 0, &"kade": 0, &"lyra": 0, &"vane": 0}
+	var p1_wins: int = 0
+	var total_games: int = 0
+	var total_turns: int = 0
+	var cycle2_reached_games: int = 0
+	var hung_games: int = 0
+
+	for i: int in range(hero_ids.size()):
+		for j: int in range(i + 1, hero_ids.size()):
+			var ha: StringName = hero_ids[i]
+			var hb: StringName = hero_ids[j]
+			for g: int in range(games_per_pair):
+				var eng := DuelEngine.new()
+				var a_first: bool = (g % 2 == 0)
+				var h0: StringName = ha if a_first else hb
+				var h1: StringName = hb if a_first else ha
+				eng.start_match(h0, h1, 50000 + total_games * 17, 0)
+				total_games += 1
+
+				var reached_cycle2: bool = false
+				var steps: int = 0
+				while eng.winner == -1 and steps < 600:
+					var prio: int = eng.get_priority_player()
+					DuelAI.step(eng, prio)
+					steps += 1
+					for p: PlayerState in eng.players:
+						if p.unknown_top_deck_count() == 0 and not p.deck.is_empty():
+							reached_cycle2 = true
+
+				if eng.winner == -1:
+					hung_games += 1
+					continue
+
+				total_turns += eng.turn_number
+				if reached_cycle2:
+					cycle2_reached_games += 1
+				if eng.winner == 0:
+					p1_wins += 1
+				var w_hero: StringName = h0 if eng.winner == 0 else h1
+				hero_wins[w_hero] = int(hero_wins[w_hero]) + 1
+				hero_games[ha] = int(hero_games[ha]) + 1
+				hero_games[hb] = int(hero_games[hb]) + 1
+
+	var avg_turns: float = float(total_turns) / float(maxi(1, total_games - hung_games))
+	var p1_wr: float = 100.0 * float(p1_wins) / float(maxi(1, total_games))
+	var c2_pct: float = 100.0 * float(cycle2_reached_games) / float(maxi(1, total_games))
+
+	var wr_parts: PackedStringArray = PackedStringArray()
+	for hid: StringName in hero_ids:
+		var wr: float = 100.0 * float(int(hero_wins[hid])) / float(maxi(1, int(hero_games[hid])))
+		wr_parts.append("%s %.1f%%" % [String(hid).capitalize(), wr])
+		check(wr >= 30.0 and wr <= 70.0, "smoke_hero_wr_sane_%s" % String(hid), "wr=%.1f%%" % wr)
+
+	print("[Balance Sim] %d 4-Hero AI matches -> %s | P1 WR: %.1f%% | Avg Half-Turns: %.1f (~%.1f rounds) | Cycle 2 Reached: %.1f%%" % [
+		total_games, " / ".join(wr_parts), p1_wr, avg_turns, avg_turns / 2.0, c2_pct
+	])
+
+	check(hung_games == 0, "zero_hung_ai_matches", "hung=%d" % hung_games)
+	check(avg_turns >= 6.0 and avg_turns <= 32.0, "match_turn_pacing_within_5_to_10_min_target", "avg_half_turns=%.1f" % avg_turns)
+	return true
+
+
+# ---------------------------------------------------------------------------
+# 7. Headless UI Layout & Focus Check Across Multiple Aspect Sizes
+# ---------------------------------------------------------------------------
+func test_ui_layout_and_focus_multi_res() -> bool:
+	var sizes: Array[Vector2i] = [
+		Vector2i(1920, 1080),
+		Vector2i(2560, 1080),
+		Vector2i(1920, 1200),
+	]
+	var packed: PackedScene = load("res://scenes/main.tscn") as PackedScene
+	check(packed != null, "main_scene_loads")
+
+	for sz: Vector2i in sizes:
+		var vp := SubViewport.new()
+		vp.size = sz
+		root.add_child(vp)
+
+		var ui := packed.instantiate() as DuelScreen
+		ui.fast_ai = true
+		vp.add_child(ui)
+		await process_frame
+		await process_frame
+
+		check(vp.gui_get_focus_owner() != null, "hero_select_has_focus_%dx%d" % [sz.x, sz.y])
+
+		var screen_rect := Rect2(Vector2.ZERO, Vector2(sz)).grow(2.0)
+		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "hero_select_within_bounds_%dx%d" % [sz.x, sz.y])
+
+		# Start a match as Sera going 1st vs Vane, verify Combat Log hidden by default, channel 1 card, and check bounds
+		ui.start_selected_match(&"sera", true, &"vane")
+		check(not ui.log_modal.visible, "combat_log_hidden_by_default_%dx%d" % [sz.x, sz.y])
+		if not ui.engine.players[0].hand.is_empty():
+			ui.engine.channel_card(0, ui.engine.players[0].hand[0].uid)
+		await process_frame
+		await process_frame
+
+		check(vp.gui_get_focus_owner() != null, "duel_board_has_focus_%dx%d" % [sz.x, sz.y])
+		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "all_controls_within_bounds_%dx%d" % [sz.x, sz.y])
+
+		# Verify toggling Combat Log modal, Hover Card Preview height, & Codex modal stays inside bounds
+		ui.log_toggle_btn.pressed.emit()
+		ui._show_hover_preview_by_id(&"shadow_feint", 0)
+		await process_frame
+		check(
+			ui.hover_preview_panel.visible
+			and ui.hover_preview_panel.size.y >= 240.0
+			and ui.hover_preview_panel.size.y <= 310.0,
+			"hover_preview_compact_height_%dx%d" % [sz.x, sz.y],
+			"size=%s" % str(ui.hover_preview_panel.size)
+		)
+		ui._hide_hover_preview()
+		check(ui.log_modal.visible and _count_offscreen_controls(ui, screen_rect, sz) == 0, "combat_log_modal_within_bounds_%dx%d" % [sz.x, sz.y])
+		ui.log_toggle_btn.pressed.emit()
+		await process_frame
+		check(not ui.log_modal.visible, "combat_log_closes_on_toggle_%dx%d" % [sz.x, sz.y])
+
+		ui.codex_btn.pressed.emit()
+		await process_frame
+		check(ui.codex_modal.visible and _count_offscreen_controls(ui, screen_rect, sz) == 0, "codex_modal_within_bounds_%dx%d" % [sz.x, sz.y])
+		ui.codex_modal.visible = false
+
+		vp.free()
+		await process_frame
+
+	return true
+
+
+func _count_offscreen_controls(ui: DuelScreen, screen_rect: Rect2, sz: Vector2i) -> int:
+	var offscreen_count: int = 0
+	for n: Node in ui.find_children("*", "Control", true, false):
+		var c := n as Control
+		if c == null or not c.is_visible_in_tree():
+			continue
+		if _is_inside_scroll_container(c, ui):
+			continue
+		var r: Rect2 = c.get_global_rect()
+		if r.size.x > 0.0 and r.size.y > 0.0 and not screen_rect.encloses(r):
+			offscreen_count += 1
+			push_error("Off-screen control at %s: %s -> %s" % [sz, ui.get_path_to(c), r])
+	return offscreen_count
+
+
+func _is_inside_scroll_container(c: Control, stop_at: Node) -> bool:
+	var p: Node = c.get_parent()
+	while p != null and p != stop_at:
+		if p is ScrollContainer:
+			return true
+		p = p.get_parent()
+	return false
+
