@@ -45,7 +45,7 @@ static func kind_for_card_type(card_type: DuelTypes.CardType) -> Kind:
 
 
 static func color_for_card_type(card_type: DuelTypes.CardType) -> Color:
-	return Color("#fb923c") if card_type == DuelTypes.CardType.ATTACK else Color("#93c5fd")
+	return Color("#fb923c") if card_type == DuelTypes.CardType.ATTACK else Color("#f0abfc")
 
 
 static func make_style(style: DuelTypes.Style, px: float = 16.0) -> DuelIcon:

@@ -18,10 +18,11 @@
 - Palette roles and exact swatches:
   - Backdrop darks: `#0b0f19`, `#131926`, `#1b2438`
   - Industrial brass neutral: `#b68f40`, `#f5b700`
-  - Hex (Arcane-Tech): `#38bdf8` (cyan-blue)
-  - Brawl (Martial): `#f97316` (ember-orange)
-  - Shadow (Nightwire): `#a855f7` (violet)
-  - Chem (Alchemical): `#22c55e` / `#2ec4b6` (toxic emerald / teal)
+  - Hex (Art-Deco Celestial Magitech): `#38bdf8` sky-blue, ivory porcelain, polished gold filigree, sapphire crystals, radiant observatory light shafts (no dark workshop smog or brass gauntlets).
+  - Brawl (Gritty Comic-Ink Pit-Fighter): `#f97316` furnace-orange arena spotlight, stark black comic-ink brushwork, kinetic speed-lines, cloth-taped knuckles, chains, and concrete dust.
+  - Shadow (Graphic Noir Ink-Wash): `#a855f7` neon-violet rim-light, stark sumi-e ink silhouettes, moonlit rain-slicked rooftops, razor-thin silver monowire, heavy negative space.
+  - Chem (Bioluminescent Alchemy Grunge): `#22c55e` toxic emerald & chartreuse splatters, bioluminescent magenta-green vapor, shattering glass ampoules, damp mossy stone caustics.
+  - Common (Mercenary Field-Scrap): Warm sepia, sunlit dusty bazaar ochre, weathered wood, stitched canvas leather, matte galvanized steel.
 - Materials and surface cues: Hand-painted gouache/oil planes on matte metal, worn leather wraps, etched brass, and luminous glass/plasma cores.
 - Edge/line treatment: Subtle dark ink contour lines (`1.5–2px` visual weight) separating character planes from the atmospheric dark background.
 - Lighting direction and contrast: Dramatic dual-source lighting — warm industrial key light from upper-left + saturated Syndicate rim/under-glow from lower-right.

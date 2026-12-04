@@ -14,9 +14,31 @@ const ACCENT_PLAYABLE: Color = Color("#34d399")
 const ACCENT_DANGER: Color = Color("#ef4444")
 
 
+const FONT_UI_PATH: String = "res://assets/fonts/Inter-Variable.ttf"
+const FONT_DISPLAY_PATH: String = "res://assets/fonts/ChakraPetch-Bold.ttf"
+
+static var _ui_font_cache: Font = null
+static var _display_font_cache: Font = null
+
+
+static func get_ui_font() -> Font:
+	if _ui_font_cache == null and ResourceLoader.exists(FONT_UI_PATH):
+		_ui_font_cache = load(FONT_UI_PATH) as Font
+	return _ui_font_cache
+
+
+static func get_display_font() -> Font:
+	if _display_font_cache == null and ResourceLoader.exists(FONT_DISPLAY_PATH):
+		_display_font_cache = load(FONT_DISPLAY_PATH) as Font
+	return _display_font_cache
+
+
 static func build_theme() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 16
+	var ui_f: Font = get_ui_font()
+	if ui_f != null:
+		t.default_font = ui_f
+	t.default_font_size = 15
 
 	# Default Label color
 	t.set_color("font_color", "Label", TEXT_PRIMARY)
@@ -25,12 +47,12 @@ static func build_theme() -> Theme:
 	var panel_sb := make_box(PANEL_BG, BORDER_SUBTLE, 1, 8, 10)
 	t.set_stylebox("panel", "PanelContainer", panel_sb)
 
-	# Buttons
-	var btn_normal := make_box( Color("#1f2942"), BORDER_BRASS, 1, 6, 10 )
-	var btn_hover := make_box( Color("#2b395c"), ACCENT_GOLD, 2, 6, 10 )
-	var btn_pressed := make_box( Color("#161d30"), ACCENT_GOLD, 2, 6, 10 )
-	var btn_disabled := make_box( Color("#141926"), Color("#252d42"), 1, 6, 10 )
-	var btn_focus := make_box( Color(0, 0, 0, 0), Color("#fde047"), 3, 6, 10 )
+	# Buttons (asymmetric H/V padding so buttons breathe horizontally without bloating vertically)
+	var btn_normal := make_pill_box(Color("#1f2942"), BORDER_BRASS, 1, 7, 14, 6)
+	var btn_hover := make_pill_box(Color("#2b395c"), ACCENT_GOLD, 2, 7, 14, 6)
+	var btn_pressed := make_pill_box(Color("#161d30"), ACCENT_GOLD, 2, 7, 14, 6)
+	var btn_disabled := make_pill_box(Color("#141926"), Color("#252d42"), 1, 7, 14, 6)
+	var btn_focus := make_pill_box(Color(0, 0, 0, 0), Color("#fde047"), 3, 7, 14, 6)
 
 	t.set_stylebox("normal", "Button", btn_normal)
 	t.set_stylebox("hover", "Button", btn_hover)
@@ -52,13 +74,24 @@ static func make_box(
 	corner_radius: int = 8,
 	content_margin: int = 8
 ) -> StyleBoxFlat:
+	return make_pill_box(bg, border, border_width, corner_radius, content_margin, content_margin)
+
+
+static func make_pill_box(
+	bg: Color,
+	border: Color,
+	border_width: int = 2,
+	corner_radius: int = 8,
+	pad_x: int = 12,
+	pad_y: int = 5
+) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(border_width)
 	sb.set_corner_radius_all(corner_radius)
-	sb.content_margin_left = float(content_margin)
-	sb.content_margin_right = float(content_margin)
-	sb.content_margin_top = float(content_margin)
-	sb.content_margin_bottom = float(content_margin)
+	sb.content_margin_left = float(pad_x)
+	sb.content_margin_right = float(pad_x)
+	sb.content_margin_top = float(pad_y)
+	sb.content_margin_bottom = float(pad_y)
 	return sb

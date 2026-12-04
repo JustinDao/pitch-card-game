@@ -12,6 +12,9 @@ extends Resource
 @export_multiline var rules_text: String = ""
 @export var art_path: String = ""
 @export var is_ephemeral: bool = false
+@export var grants_action: bool = false
+@export var sync_grants_action: bool = false
+@export var on_hit_grants_action: bool = false
 
 # Declarative mechanic properties for the single effect interpreter
 @export var sync_style: DuelTypes.Style = DuelTypes.Style.COMMON
@@ -39,6 +42,8 @@ extends Resource
 @export var chamber_counter_draw: int = 0
 @export var chamber_counter_extra_guard: int = 0
 @export var chamber_counter_flush_chamber: bool = false
+@export var chamber_counter_next_atk_bonus: int = 0
+@export var chamber_counter_tax_sig: int = 0
 
 # Ordered list of Dictionary operations: {"op": "shield", "amount": 2, "when": "on_play"|"on_hit"}
 @export var ops: Array[Dictionary] = []
@@ -61,4 +66,6 @@ func has_chamber_counter() -> bool:
 		or chamber_counter_draw > 0
 		or chamber_counter_extra_guard > 0
 		or chamber_counter_flush_chamber
+		or chamber_counter_next_atk_bonus > 0
+		or chamber_counter_tax_sig > 0
 	)

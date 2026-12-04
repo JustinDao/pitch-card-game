@@ -236,41 +236,91 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	elif chamber_select_mode:
 		border_col = DuelTheme.ACCENT_GOLD
 		border_w = 2
-	elif can_play_now:
-		border_col = DuelTheme.ACCENT_PLAYABLE
-		border_w = 3
-	elif card.overclock_stacks > 0:
-		border_col = DuelTheme.ACCENT_GOLD
-		border_w = 2
 
-	add_theme_stylebox_override("panel", DuelTheme.make_box(bg_col, border_col, border_w, 9, 6))
+	var card_sb := DuelTheme.make_box(bg_col, border_col, border_w, 9, 6)
+	if can_play_now and not guard_mode and not chamber_select_mode:
+		card_sb.shadow_color = Color(0.65, 0.96, 0.85, 0.32)
+		card_sb.shadow_size = 7
+	add_theme_stylebox_override("panel", card_sb)
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 3)
 	root_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(root_vbox)
 
-	# 1. Top Header: Cost | Card Name | [Style Icon + Channel Charge]
+	# 0. Top Pitch Strip (FaB 3-Tier: Cyan = +3 Battery, Gold = +2 Hybrid, Ember = +1 Payoff)
+	var pitch_col: Color
+	var pitch_bg: Color
+	var pitch_txt_col: Color
+	var pips: String
+	if card.def.charge >= 3:
+		pitch_col = Color("#22d3ee")
+		pitch_bg = Color("#0e3a4d")
+		pitch_txt_col = Color("#67e8f9")
+		pips = "●●●"
+	elif card.def.charge == 2:
+		pitch_col = Color("#facc15")
+		pitch_bg = Color("#423007")
+		pitch_txt_col = Color("#fef08a")
+		pips = "●●"
+	else:
+		pitch_col = Color("#fb923c")
+		pitch_bg = Color("#431f0c")
+		pitch_txt_col = Color("#fed7aa")
+		pips = "●"
+
+	var pitch_strip := Panel.new()
+	pitch_strip.custom_minimum_size = Vector2(0.0, maxf(4.0, roundf(5.0 * compact_scale)))
+	pitch_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var strip_sb := StyleBoxFlat.new()
+	strip_sb.bg_color = pitch_col
+	strip_sb.corner_radius_top_left = 4
+	strip_sb.corner_radius_top_right = 4
+	strip_sb.corner_radius_bottom_left = 2
+	strip_sb.corner_radius_bottom_right = 2
+	pitch_strip.add_theme_stylebox_override("panel", strip_sb)
+	root_vbox.add_child(pitch_strip)
+
+	# 1. Top Header: Cost Orb | Card Name | [Pitch Pips + Channel Value]
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 5)
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_row.mouse_filter = Control.MOUSE_FILTER_PASS
 	root_vbox.add_child(top_row)
 
 	var cost_badge := PanelContainer.new()
-	var cost_discounted: bool = effective_cost < card.def.cost
+	var orb_sz: float = maxf(20.0, roundf(24.0 * compact_scale))
+	cost_badge.custom_minimum_size = Vector2(orb_sz, orb_sz)
+	var orb_bg: Color
+	var orb_border: Color
+	match effective_cost:
+		0:
+			orb_bg = Color("#475569")
+			orb_border = Color("#cbd5e1")
+		1:
+			orb_bg = Color("#ca8a04")
+			orb_border = Color("#fef08a")
+		2:
+			orb_bg = Color("#ea580c")
+			orb_border = Color("#fed7aa")
+		_:
+			orb_bg = Color("#dc2626")
+			orb_border = Color("#fecaca")
 	cost_badge.add_theme_stylebox_override(
 		"panel",
-		DuelTheme.make_box(
-			Color("#0f5132") if cost_discounted else Color("#0f172a"),
-			DuelTheme.ACCENT_PLAYABLE if cost_discounted else DuelTheme.BORDER_BRASS,
-			1, 5, 3
-		)
+		DuelTheme.make_box(orb_bg, orb_border, 2, int(roundf(orb_sz * 0.5)), 0)
 	)
 	cost_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var disp_f: Font = DuelTheme.get_display_font()
 	var cost_lbl := Label.new()
 	cost_lbl.text = "%d" % effective_cost
-	cost_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(14.0 * compact_scale))))
-	cost_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD if not cost_discounted else DuelTheme.ACCENT_PLAYABLE)
+	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if disp_f != null:
+		cost_lbl.add_theme_font_override("font", disp_f)
+	cost_lbl.add_theme_font_size_override("font_size", maxi(12, int(roundf(15.0 * compact_scale))))
+	cost_lbl.add_theme_color_override("font_color", Color.WHITE)
+	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost_badge.add_child(cost_lbl)
 	top_row.add_child(cost_badge)
 
@@ -278,24 +328,24 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	title_lbl.text = card.def.display_name
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.clip_text = true
+	if disp_f != null:
+		title_lbl.add_theme_font_override("font", disp_f)
 	title_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(13.5 * compact_scale))) if compact_scale < 0.95 else 14)
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_child(title_lbl)
 
 	var chg_badge := PanelContainer.new()
-	chg_badge.add_theme_stylebox_override("panel", DuelTheme.make_box(style_col.darkened(0.56), style_col, 1, 5, 3))
+	var chg_sb := DuelTheme.make_box(pitch_bg, pitch_col, 1, 9, 2)
+	chg_sb.content_margin_left = 5.0
+	chg_sb.content_margin_right = 5.0
+	chg_badge.add_theme_stylebox_override("panel", chg_sb)
 	chg_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var chg_row := HBoxContainer.new()
-	chg_row.add_theme_constant_override("separation", 3)
-	chg_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chg_badge.add_child(chg_row)
-	chg_row.add_child(DuelIcon.make_style(card.def.style, maxf(10.0, roundf(13.0 * compact_scale))))
 	var chg_lbl := Label.new()
-	chg_lbl.text = "+%d" % card.def.charge
-	chg_lbl.add_theme_font_size_override("font_size", maxi(10, int(roundf(12.5 * compact_scale))))
-	chg_lbl.add_theme_color_override("font_color", Color.WHITE)
+	chg_lbl.text = "%s +%d" % [pips, card.def.charge]
+	chg_lbl.add_theme_font_size_override("font_size", maxi(9, int(roundf(11.0 * compact_scale))))
+	chg_lbl.add_theme_color_override("font_color", pitch_txt_col)
 	chg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chg_row.add_child(chg_lbl)
+	chg_badge.add_child(chg_lbl)
 	top_row.add_child(chg_badge)
 
 	# 2. Syndicate Style Crest + Card Type Icon Strip + Overclock Badge
@@ -343,7 +393,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		sub_row.add_child(oc_lbl)
 
 	# 3. Widescreen Art Plate (512x288 Painterly Texture with Vector Emblem Fallback + Foil Shader)
-	var art_h: float = roundf(84.0 * compact_scale)
+	var art_h: float = roundf(78.0 * compact_scale)
 	var art_frame := PanelContainer.new()
 	art_frame.clip_contents = true
 	art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -435,7 +485,11 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	rules_rtl.add_theme_font_size_override("normal_font_size", rules_font_sz)
 	rules_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
 	rules_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rules_rtl.text = DuelIcon.format_syndicate_bbcode(card.def.rules_text, rules_icon_sz, true)
+	var formatted_rules: String = DuelIcon.format_syndicate_bbcode(card.def.rules_text, rules_icon_sz, true)
+	if card.def.grants_action:
+		var act_prefix: String = "[color=#6ee7b7]⚡ +1 Action[/color]"
+		formatted_rules = (act_prefix + "\n" + formatted_rules) if not formatted_rules.is_empty() else act_prefix
+	rules_rtl.text = formatted_rules
 	body_panel.add_child(rules_rtl)
 
 	# 5. Stats Row: [Attack/Tech Icon + Power] | [Shield Icon + Guard]
@@ -457,7 +511,9 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		)
 	else:
 		pwr_lbl.text = "TECH"
-		pwr_lbl.add_theme_color_override("font_color", Color("#93c5fd"))
+		pwr_lbl.add_theme_color_override("font_color", DuelIcon.color_for_card_type(DuelTypes.CardType.TECHNIQUE))
+	if disp_f != null:
+		pwr_lbl.add_theme_font_override("font", disp_f)
 	pwr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pwr_lbl.add_theme_font_size_override("font_size", stat_font_sz)
 	stats_row.add_child(pwr_lbl)
@@ -466,6 +522,8 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	stats_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, stat_icon_sz))
 	var grd_lbl := Label.new()
 	grd_lbl.text = "GRD %d" % eff_grd
+	if disp_f != null:
+		grd_lbl.add_theme_font_override("font", disp_f)
 	grd_lbl.add_theme_font_size_override("font_size", stat_font_sz)
 	grd_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
 	stats_row.add_child(grd_lbl)

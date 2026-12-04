@@ -17,6 +17,7 @@ var scrap: Array[CardInstance] = []
 var exiled: Array[CardInstance] = []
 
 # Turn state
+var actions_remaining: int = 1
 var charge_pips: Array[DuelTypes.Style] = []
 var channeled_styles_this_turn: Array[DuelTypes.Style] = []
 var undoable_channels: Array[Dictionary] = []
@@ -29,6 +30,7 @@ var techniques_played_this_turn: int = 0
 var cards_channeled_this_turn: int = 0
 var took_hp_damage_since_last_turn: bool = false
 var next_attack_bonus_power: int = 0
+var pending_next_attack_bonus_power: int = 0
 
 # Cycle tracking: UIDs currently known to sit at the bottom of `deck` in order (owner private view)
 var known_bottom_uids: Array[int] = []

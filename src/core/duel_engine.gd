@@ -35,7 +35,14 @@ static func shuffle_cards(cards: Array[CardInstance], p_rng: RandomNumberGenerat
 		cards[j] = tmp
 
 
-func start_match(hero_0_id: StringName, hero_1_id: StringName, seed_value: int = 1337, starting_player: int = 0) -> void:
+func start_match(
+	hero_0_id: StringName,
+	hero_1_id: StringName,
+	seed_value: int = 1337,
+	starting_player: int = 0,
+	p0_deck_ids: Array[StringName] = [],
+	p1_deck_ids: Array[StringName] = []
+) -> void:
 	CardCatalog.ensure_initialized()
 	initial_seed = seed_value
 	rng.seed = seed_value
@@ -56,8 +63,16 @@ func start_match(hero_0_id: StringName, hero_1_id: StringName, seed_value: int =
 
 	var h0: HeroDef = CardCatalog.get_hero_def(hero_0_id)
 	var h1: HeroDef = CardCatalog.get_hero_def(hero_1_id)
-	var d0: Array[CardInstance] = CardCatalog.build_starter_deck(hero_0_id, 0, 1)
-	var d1: Array[CardInstance] = CardCatalog.build_starter_deck(hero_1_id, 1, 1 + d0.size())
+	var d0: Array[CardInstance] = (
+		CardCatalog.build_deck_from_ids(p0_deck_ids, 0, 1)
+		if not p0_deck_ids.is_empty()
+		else CardCatalog.build_starter_deck(hero_0_id, 0, 1)
+	)
+	var d1: Array[CardInstance] = (
+		CardCatalog.build_deck_from_ids(p1_deck_ids, 1, 1 + d0.size())
+		if not p1_deck_ids.is_empty()
+		else CardCatalog.build_starter_deck(hero_1_id, 1, 1 + d0.size())
+	)
 
 	shuffle_cards(d0, rng)
 	shuffle_cards(d1, rng)
@@ -69,18 +84,15 @@ func start_match(hero_0_id: StringName, hero_1_id: StringName, seed_value: int =
 	all_cards.append_array(d1)
 
 	var second_idx: int = 1 - starting_player
+	_draw_up_to_hand_size(starting_player)
+	_draw_up_to_hand_size(second_idx)
 	if use_going_second_coin:
-		_draw_cards(starting_player, DuelTypes.HAND_SIZE - 1) # Going 1st opens with 3 cards (Hearthstone-style)
-		_draw_up_to_hand_size(second_idx) # Going 2nd opens with 4 cards + Surge Cell
 		var coin_def: CardDef = CardCatalog.get_card_def(&"surge_cell")
 		if coin_def != null:
 			var coin_inst := CardInstance.new(1 + all_cards.size(), coin_def, second_idx)
 			coin_inst.zone = DuelTypes.Zone.HAND
 			players[second_idx].hand.append(coin_inst)
 			all_cards.append(coin_inst)
-	else:
-		_draw_up_to_hand_size(0)
-		_draw_up_to_hand_size(1)
 
 	_log("Match started: %s vs %s (Seed %d)." % [h0.display_name, h1.display_name, seed_value])
 	_log("Turn 1 — %s's turn.%s" % [
@@ -186,6 +198,8 @@ func can_play_card(player_idx: int, card_uid: int) -> bool:
 	if phase != DuelTypes.TurnPhase.MAIN or active_player != player_idx or winner != -1:
 		return false
 	var p: PlayerState = players[player_idx]
+	if p.actions_remaining <= 0:
+		return false
 	var card: CardInstance = p.find_in_hand(card_uid)
 	if card == null and p.chamber != null and p.chamber.uid == card_uid:
 		card = p.chamber
@@ -213,6 +227,9 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 	var spent_matching_sync: bool = _spend_charge(p, eff_cost, card.def.sync_style)
 	if eff_cost > 0 and card.def.sync_style != DuelTypes.Style.COMMON:
 		sync_active = spent_matching_sync
+	p.actions_remaining = maxi(0, p.actions_remaining - 1)
+	if card.def.grants_action or (sync_active and card.def.sync_grants_action):
+		p.actions_remaining += 1
 	p.undoable_channels.clear()
 	turn_had_meaningful_action = true
 
@@ -240,6 +257,12 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 			p.shield += oc_sh
 			_log("%s Overclock bonus: gained Shield %d (Total Shield: %d)." % [
 				card.def.display_name, oc_sh, p.shield
+			])
+		if card.overclock_stacks > 0 and card.def.overclock_next_attack_bonus > 0:
+			var oc_atk: int = card.def.overclock_next_attack_bonus
+			p.next_attack_bonus_power += oc_atk
+			_log("%s Overclock bonus: Next Attack +%d Power!" % [
+				card.def.display_name, oc_atk
 			])
 		_move_to_scrap_or_exile(p, p.limbo, card)
 		_event_seq += 1
@@ -309,7 +332,7 @@ func can_activate_signature(player_idx: int) -> bool:
 	if phase != DuelTypes.TurnPhase.MAIN or active_player != player_idx or winner != -1:
 		return false
 	var p: PlayerState = players[player_idx]
-	if p.signature_used_this_turn:
+	if p.actions_remaining <= 0 or p.signature_used_this_turn:
 		return false
 	return p.total_charge() >= p.get_signature_cost()
 
@@ -320,6 +343,9 @@ func activate_signature(player_idx: int) -> bool:
 	var p: PlayerState = players[player_idx]
 	var sig_cost: int = p.get_signature_cost()
 	_spend_charge(p, sig_cost, DuelTypes.Style.COMMON)
+	p.actions_remaining = maxi(0, p.actions_remaining - 1)
+	if p.hero.signature_grants_action:
+		p.actions_remaining += 1
 	p.signature_used_this_turn = true
 	p.undoable_channels.clear()
 	turn_had_meaningful_action = true
@@ -338,7 +364,7 @@ func activate_signature(player_idx: int) -> bool:
 		atk_power += p.next_attack_bonus_power
 		p.next_attack_bonus_power = 0
 
-	var sig_ignores_shield: bool = (p.hero.signature_id == &"flicker_cut")
+	var sig_ignores_shield: bool = false
 	p.attacks_played_this_turn += 1
 	combat_ctx = {
 		"attacker_idx": player_idx,
@@ -449,6 +475,18 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 			_log("Counter! %s flushed %s's Chamber!" % [
 				chamber_counter_card.def.display_name, atk_p.hero.display_name
 			])
+		if chamber_counter_card.def.chamber_counter_next_atk_bonus > 0:
+			var cc_buff: int = chamber_counter_card.def.chamber_counter_next_atk_bonus
+			def_p.pending_next_attack_bonus_power += cc_buff
+			_log("Counter! %s grants %s Next Attack +%d Power!" % [
+				chamber_counter_card.def.display_name, def_p.hero.display_name, cc_buff
+			])
+		if chamber_counter_card.def.chamber_counter_tax_sig > 0:
+			var cc_tax: int = chamber_counter_card.def.chamber_counter_tax_sig
+			atk_p.pending_signature_tax += cc_tax
+			_log("Counter! %s taxes %s's Signature (+%d Cost next turn)!" % [
+				chamber_counter_card.def.display_name, atk_p.hero.display_name, cc_tax
+			])
 		if _check_victory():
 			_event_seq += 1
 			last_event = {
@@ -504,6 +542,9 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 	var needs_flicker_peek: bool = false
 	if hp_damage_dealt > 0 and not _check_victory():
 		if atk_card != null:
+			if atk_card.def.on_hit_grants_action:
+				atk_p.actions_remaining += 1
+				_log("%s On-Hit: +1 Action!" % atk_card.def.display_name)
 			_resolve_ops(atk_card, atk_idx, "on_hit")
 		elif StringName(combat_ctx.get("signature_id", &"")) == &"flicker_cut":
 			if not atk_p.deck.is_empty():
@@ -823,12 +864,14 @@ func _finish_turn_and_advance() -> void:
 
 	# Start Phase of new active player
 	var next_p: PlayerState = players[active_player]
+	next_p.actions_remaining = 1
 	next_p.shield = 0
 	next_p.signature_used_this_turn = false
 	next_p.attacks_played_this_turn = 0
 	next_p.techniques_played_this_turn = 0
 	next_p.cards_channeled_this_turn = 0
-	next_p.next_attack_bonus_power = 0
+	next_p.next_attack_bonus_power = next_p.pending_next_attack_bonus_power
+	next_p.pending_next_attack_bonus_power = 0
 	next_p.signature_tax_this_turn = next_p.pending_signature_tax
 	next_p.pending_signature_tax = 0
 

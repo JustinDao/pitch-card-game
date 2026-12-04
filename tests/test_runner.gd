@@ -21,6 +21,7 @@ func run_all_tests() -> void:
 		"test_deterministic_seed_replay",
 		"test_overclock_sync_chamber_undo_and_concede",
 		"test_rival_channel_sections_and_new_heroes",
+		"test_deck_store_and_custom_deck_match",
 		"test_random_bot_10000_actions_zone_invariants",
 		"test_ai_balance_simulation",
 		"test_ui_layout_and_focus_multi_res",
@@ -238,9 +239,10 @@ func test_overclock_sync_chamber_undo_and_concede() -> bool:
 	for c: CardInstance in p0.hand:
 		c.zone = DuelTypes.Zone.HAND
 
-	# Channel Volt Uppercut (+2 Hex Charge) -> Undo Channel -> Re-Channel
+	# Going 1st starts with 0 Charge and 4 cards; Channel Volt Uppercut (+3 Hex -> 3 total) -> Undo -> back to 0
+	check(p0.total_charge() == 0, "going_first_starts_with_0_charge")
 	check(eng.channel_card(0, volt.uid), "channel_volt_uppercut")
-	check(p0.total_charge() == 2, "volt_adds_2_hex_charge")
+	check(p0.total_charge() == 3, "volt_adds_3_hex_charge")
 	check(eng.get_card_effective_cost(0, slam) == 2, "core_slam_sync_cost_reduced_to_2")
 	check(eng.undo_last_channel(0), "undo_channel_succeeds_before_play")
 	check(p0.total_charge() == 0 and p0.find_in_hand(volt.uid) != null, "undo_restores_hand_and_charge")
@@ -251,13 +253,13 @@ func test_overclock_sync_chamber_undo_and_concede() -> bool:
 	check(not eng.can_undo_channel(0), "undo_disabled_after_playing_card")
 	check(eng.phase == DuelTypes.TurnPhase.COMBAT_GUARD, "entered_combat_guard")
 
-	# Test Chamber Counter lethal preemption: put Iron Stance in Kade's Chamber and set Sera to 2 HP!
+	# Test interactive Counter (no direct HP damage): Iron Stance grants defender Next Attack +1 Power!
 	var stance := CardInstance.new(905, CardCatalog.get_card_def(&"iron_stance"), 1)
 	stance.zone = DuelTypes.Zone.CHAMBER
 	p1.chamber = stance
 	p0.hp = 2
 	check(eng.submit_guard(1, [], true), "kade_flips_chamber_counter")
-	check(p0.hp == 0 and eng.winner == 1, "chamber_counter_lethal_kos_attacker_before_attack_hits")
+	check(p0.hp == 2 and p1.pending_next_attack_bonus_power == 1, "chamber_counter_grants_riposte_buff_without_direct_damage")
 
 	# Test Overclock on End Phase stack + Chamber Flush does NOT Overclock
 	var eng2 := DuelEngine.new()
@@ -279,21 +281,21 @@ func test_overclock_sync_chamber_undo_and_concede() -> bool:
 
 	check(eng2.channel_card(0, oc_card.uid), "channel_overdrive_meteor")
 	check(eng2.begin_end_phase(0), "begin_end_phase")
-	check(oc_card.overclock_stacks == 1 and oc_card.get_base_power() == 8, "overdrive_meteor_overclocked_to_8_pwr")
+	check(oc_card.overclock_stacks == 1 and oc_card.get_base_power() == 6, "overdrive_meteor_overclocked_to_6_pwr")
 	check(s0.known_bottom_uids.has(oc_card.uid), "cycle_tracker_records_channeled_card")
 
-	# Concede anytime mid-guard + verify Kade's Flicker Cut pierces enemy Shield
+	# Verify Kade's Flicker Cut is absorbed by enemy Shield (no longer Ignores Shield)
 	var eng_pierce := DuelEngine.new()
 	eng_pierce.start_match(&"kade", &"lyra", 302, 0)
 	eng_pierce.players[0].charge_pips = [DuelTypes.Style.SHADOW]
 	eng_pierce.players[1].shield = 2
-	check(eng_pierce.activate_signature(0), "kade_activates_piercing_flicker_cut")
-	check(eng_pierce.submit_guard(1, [], false), "lyra_takes_flicker_cut_with_shield_2")
+	check(eng_pierce.activate_signature(0), "kade_activates_flicker_cut")
+	check(eng_pierce.submit_guard(1, [], false), "lyra_absorbs_flicker_cut_with_shield_2")
 	check(
-		eng_pierce.players[1].hp == 19
-		and eng_pierce.players[1].shield == 2
-		and eng_pierce.phase == DuelTypes.TurnPhase.FLICKER_PEEK,
-		"flicker_cut_ignores_shield_and_triggers_peek"
+		eng_pierce.players[1].hp == 20
+		and eng_pierce.players[1].shield == 1
+		and eng_pierce.phase == DuelTypes.TurnPhase.MAIN,
+		"flicker_cut_absorbed_by_shield_no_peek"
 	)
 
 	var eng3 := DuelEngine.new()
@@ -304,7 +306,7 @@ func test_overclock_sync_chamber_undo_and_concede() -> bool:
 	# Surge Cell ("The Coin") vanishes when pitched OR when guarding (never enters Deck or Scrap)
 	var eng_coin_p := DuelEngine.new()
 	eng_coin_p.start_match(&"sera", &"kade", 404, 1) # Player 1 goes first -> Player 0 gets 4 cards + Surge Cell!
-	check(eng_coin_p.players[1].hand.size() == 3, "going_first_opens_with_3_cards")
+	check(eng_coin_p.players[1].hand.size() == 4, "going_first_opens_with_4_cards")
 	check(eng_coin_p.players[0].hand.size() == 5, "going_second_opens_with_4_cards_plus_surge_cell")
 	var p0_coin: CardInstance = eng_coin_p.players[0].hand[4]
 	check(p0_coin.def.is_ephemeral and p0_coin.def.id == &"surge_cell", "fifth_card_is_ephemeral_surge_cell")
@@ -616,6 +618,75 @@ func test_ai_balance_simulation() -> bool:
 
 
 # ---------------------------------------------------------------------------
+# 6b. DeckStore Persistence, Validation & Custom Deck Match Launch
+# ---------------------------------------------------------------------------
+func test_deck_store_and_custom_deck_match() -> bool:
+	CardCatalog.ensure_initialized()
+	var test_path: String = "user://test_custom_decks_tmp.json"
+	if FileAccess.file_exists(test_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+
+	var presets: Array[Dictionary] = DeckStore.get_preset_decks()
+	check(presets.size() == 4, "deck_store_has_4_hero_presets", "got %d" % presets.size())
+
+	var sera_ids: Array[StringName] = DeckStore.clone_preset_card_ids(&"sera")
+	var valid_res: Dictionary = DeckStore.validate_deck(&"sera", sera_ids)
+	check(bool(valid_res["valid"]), "sera_preset_validates_cleanly")
+
+	# Reject wrong count
+	var short_ids: Array[StringName] = sera_ids.slice(0, 10)
+	check(not bool(DeckStore.validate_deck(&"sera", short_ids)["valid"]), "deck_store_rejects_short_deck")
+
+	# Reject illegal style card (Shadow card in Sera's Hex/Brawl deck)
+	var illegal_ids: Array[StringName] = sera_ids.duplicate()
+	illegal_ids[0] = &"monowire_slash"
+	check(not bool(DeckStore.validate_deck(&"sera", illegal_ids)["valid"]), "deck_store_rejects_off_style_card")
+
+	# Build a legal custom Sera deck (swap 1 starter card for a legal card not already in Sera's starter)
+	var custom_ids: Array[StringName] = sera_ids.duplicate()
+	var swap_in_id: StringName = &""
+	for cdef: CardDef in CardCatalog.get_legal_cards_for_hero(&"sera"):
+		if not sera_ids.has(cdef.id):
+			swap_in_id = cdef.id
+			break
+	check(swap_in_id != &"", "found_extra_legal_card_for_sera")
+	custom_ids[0] = swap_in_id
+	check(bool(DeckStore.validate_deck(&"sera", custom_ids)["valid"]), "custom_sera_deck_valid")
+
+	DeckStore.reload_from_disk(test_path)
+	var saved_deck: Dictionary = DeckStore.save_custom_deck("", "Sera Bruiser Test", &"sera", custom_ids, test_path)
+	var saved_id: String = String(saved_deck.get("id", ""))
+	check(not saved_id.is_empty(), "deck_store_assigns_custom_id")
+
+	# Reload from disk and verify round-trip
+	DeckStore.reload_from_disk(test_path)
+	var reloaded: Dictionary = DeckStore.get_deck_by_id(saved_id, test_path)
+	check(not reloaded.is_empty() and String(reloaded.get("name", "")) == "Sera Bruiser Test", "deck_store_reloads_saved_deck")
+
+	# Launch a DuelEngine match with the custom deck and verify swapped card is in player 0's pool
+	var eng := DuelEngine.new()
+	eng.start_match(&"sera", &"vane", 7777, 0, custom_ids)
+	var found_swapped: bool = false
+	for c: CardInstance in eng.players[0].hand:
+		if c.def.id == swap_in_id:
+			found_swapped = true
+	for c: CardInstance in eng.players[0].deck:
+		if c.def.id == swap_in_id:
+			found_swapped = true
+	check(found_swapped, "duel_engine_loads_custom_deck_cards")
+	check(eng.check_zone_invariants().is_empty(), "custom_deck_match_zone_invariants_clean")
+
+	# Clean up test file and restore default DeckStore state
+	check(DeckStore.delete_custom_deck(saved_id, test_path), "deck_store_deletes_custom_deck")
+	if FileAccess.file_exists(test_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+	if FileAccess.file_exists(test_path + ".bak"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path + ".bak"))
+	DeckStore.reload_from_disk()
+	return true
+
+
+# ---------------------------------------------------------------------------
 # 7. Headless UI Layout & Focus Check Across Multiple Aspect Sizes
 # ---------------------------------------------------------------------------
 func test_ui_layout_and_focus_multi_res() -> bool:
@@ -638,10 +709,31 @@ func test_ui_layout_and_focus_multi_res() -> bool:
 		await process_frame
 		await process_frame
 
-		check(vp.gui_get_focus_owner() != null, "hero_select_has_focus_%dx%d" % [sz.x, sz.y])
+		check(ui.splash_menu != null and ui.splash_menu.visible, "splash_menu_visible_on_start_%dx%d" % [sz.x, sz.y])
+		check(vp.gui_get_focus_owner() != null, "splash_menu_has_focus_%dx%d" % [sz.x, sz.y])
 
 		var screen_rect := Rect2(Vector2.ZERO, Vector2(sz)).grow(2.0)
-		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "hero_select_within_bounds_%dx%d" % [sz.x, sz.y])
+		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "splash_menu_within_bounds_%dx%d" % [sz.x, sz.y])
+
+		# Verify Deckbuilder Hub & Editor fit cleanly
+		ui.show_deckbuilder()
+		await process_frame
+		await process_frame
+		check(ui.deckbuilder_screen.visible and vp.gui_get_focus_owner() != null, "deckbuilder_hub_has_focus_%dx%d" % [sz.x, sz.y])
+		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "deckbuilder_hub_within_bounds_%dx%d" % [sz.x, sz.y])
+
+		ui.deckbuilder_screen.open_editor_new(&"sera", true)
+		await process_frame
+		await process_frame
+		check(ui.deckbuilder_screen.editor_view.visible, "deckbuilder_editor_opens_%dx%d" % [sz.x, sz.y])
+		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "deckbuilder_editor_within_bounds_%dx%d" % [sz.x, sz.y])
+
+		# Verify Battle Setup fits cleanly
+		ui.show_battle_setup()
+		await process_frame
+		await process_frame
+		check(ui.battle_setup_screen.visible and vp.gui_get_focus_owner() != null, "battle_setup_has_focus_%dx%d" % [sz.x, sz.y])
+		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "battle_setup_within_bounds_%dx%d" % [sz.x, sz.y])
 
 		# Start a match as Sera going 1st vs Vane, verify Combat Log hidden by default, channel 1 card, and check bounds
 		ui.start_selected_match(&"sera", true, &"vane")

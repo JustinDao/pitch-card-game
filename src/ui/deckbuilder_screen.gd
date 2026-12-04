@@ -1,0 +1,738 @@
+class_name DeckbuilderScreen
+extends Control
+
+signal back_to_menu_requested
+signal battle_with_deck_requested(deck_id: String)
+
+var hub_view: VBoxContainer
+var editor_view: VBoxContainer
+
+# Hub UI
+var hub_back_btn: Button
+var hub_hero_grid: GridContainer
+var hub_saved_list: VBoxContainer
+
+# Editor State
+var editing_deck_id: String = ""
+var editing_hero_id: StringName = &"sera"
+var editing_counts: Dictionary = {} # StringName -> int
+var filter_style: int = -1 # -1 = All
+var filter_pitch: int = 0 # 0 = All, 1/2/3
+
+# Editor UI
+var ed_back_btn: Button
+var ed_hero_port: TextureRect
+var ed_hero_lbl: Label
+var ed_style_pills: HBoxContainer
+var ed_name_input: LineEdit
+var ed_count_lbl: Label
+var ed_save_btn: Button
+var ed_save_battle_btn: Button
+var ed_status_lbl: Label
+var ed_filter_row: HBoxContainer
+var ed_pool_grid: GridContainer
+var ed_curve_lbl: Label
+var ed_decklist_box: VBoxContainer
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build_ui()
+	open_hub()
+
+
+func open_hub() -> void:
+	hub_view.visible = true
+	editor_view.visible = false
+	_refresh_hub()
+	if hub_back_btn != null and hub_back_btn.is_visible_in_tree():
+		hub_back_btn.grab_focus()
+
+
+func open_editor_new(hero_id: StringName, start_from_preset: bool) -> void:
+	CardCatalog.ensure_initialized()
+	editing_deck_id = ""
+	editing_hero_id = hero_id
+	editing_counts.clear()
+	if start_from_preset:
+		for cid: StringName in DeckStore.clone_preset_card_ids(hero_id):
+			editing_counts[cid] = int(editing_counts.get(cid, 0)) + 1
+	var h: HeroDef = CardCatalog.get_hero_def(hero_id)
+	ed_name_input.text = "%s Custom" % (h.display_name if h != null else "Hero")
+	ed_status_lbl.text = ""
+	filter_style = -1
+	filter_pitch = 0
+	hub_view.visible = false
+	editor_view.visible = true
+	_refresh_editor()
+	if ed_back_btn != null and ed_back_btn.is_visible_in_tree():
+		ed_back_btn.grab_focus()
+
+
+func open_editor_for_deck(deck_id: String) -> void:
+	var d: Dictionary = DeckStore.get_deck_by_id(deck_id)
+	if d.is_empty():
+		open_hub()
+		return
+	editing_hero_id = StringName(String(d.get("hero_id", "sera")))
+	var is_preset: bool = bool(d.get("is_preset", false))
+	editing_deck_id = "" if is_preset else String(d.get("id", ""))
+	editing_counts.clear()
+	for cid: StringName in d.get("card_ids", []):
+		editing_counts[cid] = int(editing_counts.get(cid, 0)) + 1
+	ed_name_input.text = ("%s (Copy)" % String(d.get("name", ""))) if is_preset else String(d.get("name", ""))
+	ed_status_lbl.text = ""
+	filter_style = -1
+	filter_pitch = 0
+	hub_view.visible = false
+	editor_view.visible = true
+	_refresh_editor()
+	if ed_back_btn != null and ed_back_btn.is_visible_in_tree():
+		ed_back_btn.grab_focus()
+
+
+func _build_ui() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.055, 0.095, 0.99)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var root_margin := MarginContainer.new()
+	root_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root_margin.add_theme_constant_override("margin_left", 18)
+	root_margin.add_theme_constant_override("margin_right", 18)
+	root_margin.add_theme_constant_override("margin_top", 14)
+	root_margin.add_theme_constant_override("margin_bottom", 14)
+	add_child(root_margin)
+
+	var stack := Control.new()
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root_margin.add_child(stack)
+
+	_build_hub_view(stack)
+	_build_editor_view(stack)
+
+
+func _build_hub_view(parent: Control) -> void:
+	hub_view = VBoxContainer.new()
+	hub_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hub_view.add_theme_constant_override("separation", 12)
+	parent.add_child(hub_view)
+
+	# Header
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 12)
+	hub_view.add_child(hdr)
+
+	hub_back_btn = Button.new()
+	hub_back_btn.text = "← Menu"
+	hub_back_btn.custom_minimum_size = Vector2(104, 38)
+	hub_back_btn.pressed.connect(func() -> void: back_to_menu_requested.emit())
+	hdr.add_child(hub_back_btn)
+
+	var title := Label.new()
+	title.text = "DECKBUILDER"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var disp_f: Font = DuelTheme.get_display_font()
+	if disp_f != null:
+		title.add_theme_font_override("font", disp_f)
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	hdr.add_child(title)
+
+	var battle_shortcut := Button.new()
+	battle_shortcut.text = "⚔ Battle"
+	battle_shortcut.custom_minimum_size = Vector2(118, 38)
+	battle_shortcut.pressed.connect(func() -> void: battle_with_deck_requested.emit(""))
+	hdr.add_child(battle_shortcut)
+
+	# Main Split: Left = 4-Hero Picker, Right = Saved & Preset Decks
+	var split := HBoxContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 16)
+	hub_view.add_child(split)
+
+	var left_panel := PanelContainer.new()
+	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#111726"), DuelTheme.BORDER_SUBTLE, 1, 10, 14))
+	split.add_child(left_panel)
+
+	var left_v := VBoxContainer.new()
+	left_v.add_theme_constant_override("separation", 10)
+	left_panel.add_child(left_v)
+
+	var pick_lbl := Label.new()
+	pick_lbl.text = "NEW DECK"
+	pick_lbl.add_theme_font_size_override("font_size", 15)
+	pick_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	left_v.add_child(pick_lbl)
+
+	var hero_scroll := ScrollContainer.new()
+	hero_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hero_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_v.add_child(hero_scroll)
+
+	hub_hero_grid = GridContainer.new()
+	hub_hero_grid.columns = 2
+	hub_hero_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hub_hero_grid.add_theme_constant_override("h_separation", 12)
+	hub_hero_grid.add_theme_constant_override("v_separation", 12)
+	hero_scroll.add_child(hub_hero_grid)
+
+	# Right Sidebar: Saved Custom Decks + Presets
+	var right_panel := PanelContainer.new()
+	right_panel.custom_minimum_size = Vector2(360, 0)
+	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#111726"), DuelTheme.BORDER_BRASS, 1, 10, 14))
+	split.add_child(right_panel)
+
+	var right_v := VBoxContainer.new()
+	right_v.add_theme_constant_override("separation", 10)
+	right_panel.add_child(right_v)
+
+	var saved_lbl := Label.new()
+	saved_lbl.text = "DECKS"
+	saved_lbl.add_theme_font_size_override("font_size", 15)
+	saved_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	right_v.add_child(saved_lbl)
+
+	var saved_scroll := ScrollContainer.new()
+	saved_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	saved_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_v.add_child(saved_scroll)
+
+	hub_saved_list = VBoxContainer.new()
+	hub_saved_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hub_saved_list.add_theme_constant_override("separation", 8)
+	saved_scroll.add_child(hub_saved_list)
+
+
+func _refresh_hub() -> void:
+	for ch: Node in hub_hero_grid.get_children():
+		ch.queue_free()
+	for ch: Node in hub_saved_list.get_children():
+		ch.queue_free()
+
+	CardCatalog.ensure_initialized()
+	for h: HeroDef in CardCatalog.get_all_heroes():
+		var hp := PanelContainer.new()
+		hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hp.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#171f33"), h.accent_color, 2, 10, 12))
+		hub_hero_grid.add_child(hp)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		hp.add_child(row)
+
+		var pf := PanelContainer.new()
+		pf.custom_minimum_size = Vector2(96, 96)
+		pf.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pf.clip_contents = true
+		pf.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b0f19"), h.accent_color, 2, 8, 0))
+		row.add_child(pf)
+
+		var tex: Texture2D = CardWidget.get_card_art_texture(h.portrait_path)
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.custom_minimum_size = Vector2(96, 96)
+			pf.add_child(tr)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 5)
+		row.add_child(info)
+
+		var nm := Label.new()
+		nm.text = h.display_name.to_upper()
+		nm.add_theme_font_size_override("font_size", 18)
+		nm.add_theme_color_override("font_color", h.accent_color.lightened(0.25))
+		info.add_child(nm)
+
+		var pills := HBoxContainer.new()
+		pills.add_theme_constant_override("separation", 6)
+		info.add_child(pills)
+		pills.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 12, 14.0))
+		pills.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 12, 14.0))
+
+		var btns := HBoxContainer.new()
+		btns.add_theme_constant_override("separation", 8)
+		info.add_child(btns)
+
+		var hid: StringName = h.id
+		var preset_btn := Button.new()
+		preset_btn.text = "From Preset"
+		preset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		preset_btn.add_theme_font_size_override("font_size", 14)
+		preset_btn.pressed.connect(func() -> void: open_editor_new(hid, true))
+		btns.add_child(preset_btn)
+
+		var blank_btn := Button.new()
+		blank_btn.text = "Blank"
+		blank_btn.add_theme_font_size_override("font_size", 14)
+		blank_btn.pressed.connect(func() -> void: open_editor_new(hid, false))
+		btns.add_child(blank_btn)
+
+	# Saved Custom Decks first, then Starter Presets
+	var customs: Array[Dictionary] = DeckStore.get_custom_decks()
+	if not customs.is_empty():
+		for d: Dictionary in customs:
+			hub_saved_list.add_child(_make_hub_deck_row(d))
+		hub_saved_list.add_child(HSeparator.new())
+
+	for p: Dictionary in DeckStore.get_preset_decks():
+		hub_saved_list.add_child(_make_hub_deck_row(p))
+
+
+func _make_hub_deck_row(d: Dictionary) -> PanelContainer:
+	var hid: StringName = StringName(String(d.get("hero_id", "sera")))
+	var h: HeroDef = CardCatalog.get_hero_def(hid)
+	var is_preset: bool = bool(d.get("is_preset", false))
+	var did: String = String(d.get("id", ""))
+	var cids: Array[StringName] = d.get("card_ids", [])
+
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override(
+		"panel",
+		DuelTheme.make_box(Color("#161d2f"), h.accent_color.darkened(0.25) if h != null else DuelTheme.BORDER_SUBTLE, 1, 8, 8)
+	)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	panel.add_child(hb)
+
+	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 2)
+	hb.add_child(vb)
+
+	var nm := Label.new()
+	nm.text = String(d.get("name", "Deck"))
+	nm.clip_text = true
+	nm.add_theme_font_size_override("font_size", 14)
+	nm.add_theme_color_override("font_color", h.accent_color.lightened(0.28) if h != null else DuelTheme.TEXT_PRIMARY)
+	vb.add_child(nm)
+
+	var meta := Label.new()
+	meta.text = "%s  ·  %d/%d  ·  %s" % [
+		h.display_name if h != null else String(hid),
+		cids.size(),
+		DuelTypes.DECK_SIZE,
+		"PRESET" if is_preset else "CUSTOM"
+	]
+	meta.add_theme_font_size_override("font_size", 11)
+	meta.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	vb.add_child(meta)
+
+	var edit_btn := Button.new()
+	edit_btn.text = "Clone" if is_preset else "Edit"
+	edit_btn.add_theme_font_size_override("font_size", 12)
+	edit_btn.pressed.connect(func() -> void: open_editor_for_deck(did))
+	hb.add_child(edit_btn)
+
+	if not is_preset:
+		var del_btn := Button.new()
+		del_btn.text = "✕"
+		del_btn.tooltip_text = "Delete custom deck"
+		del_btn.add_theme_font_size_override("font_size", 12)
+		del_btn.pressed.connect(func() -> void:
+			DeckStore.delete_custom_deck(did)
+			_refresh_hub()
+		)
+		hb.add_child(del_btn)
+
+	return panel
+
+
+func _build_editor_view(parent: Control) -> void:
+	editor_view = VBoxContainer.new()
+	editor_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	editor_view.add_theme_constant_override("separation", 10)
+	editor_view.visible = false
+	parent.add_child(editor_view)
+
+	# Top Editor Bar
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	editor_view.add_child(top)
+
+	ed_back_btn = Button.new()
+	ed_back_btn.text = "← Back"
+	ed_back_btn.custom_minimum_size = Vector2(90, 36)
+	ed_back_btn.pressed.connect(open_hub)
+	top.add_child(ed_back_btn)
+
+	var pframe := PanelContainer.new()
+	pframe.custom_minimum_size = Vector2(36, 36)
+	pframe.clip_contents = true
+	pframe.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b0f19"), DuelTheme.BORDER_BRASS, 1, 6, 0))
+	top.add_child(pframe)
+	ed_hero_port = TextureRect.new()
+	ed_hero_port.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ed_hero_port.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	ed_hero_port.custom_minimum_size = Vector2(36, 36)
+	pframe.add_child(ed_hero_port)
+
+	ed_hero_lbl = Label.new()
+	ed_hero_lbl.add_theme_font_size_override("font_size", 16)
+	top.add_child(ed_hero_lbl)
+
+	ed_style_pills = HBoxContainer.new()
+	ed_style_pills.add_theme_constant_override("separation", 5)
+	top.add_child(ed_style_pills)
+
+	ed_name_input = LineEdit.new()
+	ed_name_input.placeholder_text = "Deck Name..."
+	ed_name_input.custom_minimum_size = Vector2(210, 36)
+	ed_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(ed_name_input)
+
+	ed_count_lbl = Label.new()
+	ed_count_lbl.text = "0 / 36"
+	ed_count_lbl.add_theme_font_size_override("font_size", 17)
+	top.add_child(ed_count_lbl)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "Preset"
+	reset_btn.tooltip_text = "Load this Hero's 36-card Starter Preset"
+	reset_btn.pressed.connect(_on_reset_preset)
+	top.add_child(reset_btn)
+
+	var clear_btn := Button.new()
+	clear_btn.text = "Clear"
+	clear_btn.pressed.connect(_on_clear_deck)
+	top.add_child(clear_btn)
+
+	ed_save_btn = Button.new()
+	ed_save_btn.text = "Save"
+	ed_save_btn.pressed.connect(func() -> void: _on_save_deck(false))
+	top.add_child(ed_save_btn)
+
+	ed_save_battle_btn = Button.new()
+	ed_save_battle_btn.text = "⚔ Battle"
+	ed_save_battle_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#123c2d"), DuelTheme.ACCENT_PLAYABLE, 2, 6, 8))
+	ed_save_battle_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#19523e"), Color("#6ee7b7"), 2, 6, 8))
+	ed_save_battle_btn.pressed.connect(func() -> void: _on_save_deck(true))
+	top.add_child(ed_save_battle_btn)
+
+	# Filter Bar
+	ed_filter_row = HBoxContainer.new()
+	ed_filter_row.add_theme_constant_override("separation", 6)
+	editor_view.add_child(ed_filter_row)
+
+	# Main Split: Left = Legal Card Pool, Right = Decklist & Curve
+	var split := HBoxContainer.new()
+	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	split.add_theme_constant_override("separation", 12)
+	editor_view.add_child(split)
+
+	var pool_panel := PanelContainer.new()
+	pool_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pool_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pool_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0e1422"), DuelTheme.BORDER_SUBTLE, 1, 10, 10))
+	split.add_child(pool_panel)
+
+	var pool_scroll := ScrollContainer.new()
+	pool_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pool_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pool_panel.add_child(pool_scroll)
+
+	ed_pool_grid = GridContainer.new()
+	ed_pool_grid.columns = 5
+	ed_pool_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ed_pool_grid.add_theme_constant_override("h_separation", 10)
+	ed_pool_grid.add_theme_constant_override("v_separation", 12)
+	pool_scroll.add_child(ed_pool_grid)
+
+	# Right Decklist Sidebar
+	var side := PanelContainer.new()
+	side.custom_minimum_size = Vector2(316, 0)
+	side.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#111726"), DuelTheme.BORDER_BRASS, 1, 10, 10))
+	split.add_child(side)
+
+	var side_v := VBoxContainer.new()
+	side_v.add_theme_constant_override("separation", 8)
+	side.add_child(side_v)
+
+	ed_curve_lbl = Label.new()
+	ed_curve_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ed_curve_lbl.add_theme_font_size_override("font_size", 13)
+	ed_curve_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	side_v.add_child(ed_curve_lbl)
+
+	side_v.add_child(HSeparator.new())
+
+	var dl_scroll := ScrollContainer.new()
+	dl_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dl_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side_v.add_child(dl_scroll)
+
+	ed_decklist_box = VBoxContainer.new()
+	ed_decklist_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ed_decklist_box.add_theme_constant_override("separation", 4)
+	dl_scroll.add_child(ed_decklist_box)
+
+	ed_status_lbl = Label.new()
+	ed_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ed_status_lbl.add_theme_font_size_override("font_size", 12)
+	ed_status_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	side_v.add_child(ed_status_lbl)
+
+
+func _refresh_editor() -> void:
+	var h: HeroDef = CardCatalog.get_hero_def(editing_hero_id)
+	if h != null:
+		ed_hero_port.texture = CardWidget.get_card_art_texture(h.portrait_path)
+		ed_hero_lbl.text = h.display_name.to_upper()
+		ed_hero_lbl.add_theme_color_override("font_color", h.accent_color.lightened(0.25))
+		for ch: Node in ed_style_pills.get_children():
+			ch.queue_free()
+		ed_style_pills.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 10, 12.0))
+		ed_style_pills.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 10, 12.0))
+
+	_rebuild_filter_bar(h)
+	_rebuild_pool_and_decklist()
+
+
+func _rebuild_filter_bar(h: HeroDef) -> void:
+	for ch: Node in ed_filter_row.get_children():
+		ch.queue_free()
+
+	var style_opts: Array[Dictionary] = [{"label": "All", "val": -1}]
+	if h != null:
+		style_opts.append({"label": DuelTypes.style_name(h.primary_style), "val": int(h.primary_style)})
+		style_opts.append({"label": DuelTypes.style_name(h.secondary_style), "val": int(h.secondary_style)})
+	style_opts.append({"label": "Common", "val": int(DuelTypes.Style.COMMON)})
+
+	for opt: Dictionary in style_opts:
+		var val: int = int(opt["val"])
+		var b := Button.new()
+		b.text = String(opt["label"])
+		b.add_theme_font_size_override("font_size", 13)
+		if filter_style == val:
+			b.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#2a2210"), DuelTheme.ACCENT_GOLD, 2, 6, 6))
+		b.pressed.connect(func() -> void:
+			filter_style = val
+			_refresh_editor()
+		)
+		ed_filter_row.add_child(b)
+
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(14, 0)
+	ed_filter_row.add_child(sp)
+
+	for p_opt: Array in [["All Ch", 0], ["● +1", 1], ["●● +2", 2], ["●●● +3", 3]]:
+		var pv: int = int(p_opt[1])
+		var pb := Button.new()
+		pb.text = String(p_opt[0])
+		pb.add_theme_font_size_override("font_size", 13)
+		if filter_pitch == pv:
+			pb.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#123447"), Color("#22d3ee"), 2, 6, 6))
+		pb.pressed.connect(func() -> void:
+			filter_pitch = pv
+			_refresh_editor()
+		)
+		ed_filter_row.add_child(pb)
+
+
+func _rebuild_pool_and_decklist() -> void:
+	for ch: Node in ed_pool_grid.get_children():
+		ch.queue_free()
+	for ch: Node in ed_decklist_box.get_children():
+		ch.queue_free()
+
+	# Adapt grid columns to viewport width so zero cards clip horizontally at 1280px!
+	var vp_w: float = get_viewport_rect().size.x
+	var avail_w: float = maxf(600.0, vp_w - 400.0)
+	ed_pool_grid.columns = maxi(3, int(floorf(avail_w / 172.0)))
+
+	var legal_cards: Array[CardDef] = CardCatalog.get_legal_cards_for_hero(editing_hero_id)
+	var uid_counter: int = 10000
+	for cdef: CardDef in legal_cards:
+		if filter_style != -1 and int(cdef.style) != filter_style:
+			continue
+		if filter_pitch != 0 and cdef.charge != filter_pitch:
+			continue
+
+		var cid: StringName = cdef.id
+		var cur_cnt: int = int(editing_counts.get(cid, 0))
+
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 4)
+		ed_pool_grid.add_child(cell)
+
+		var inst := CardInstance.new(uid_counter, cdef, 0)
+		uid_counter += 1
+		var cw := CardWidget.new()
+		cw.setup(inst, cdef.cost, false, false, false, false, false, false, 0.84, true)
+		cw.primary_clicked.connect(func(_u: int) -> void: _adjust_card(cid, 1))
+		cell.add_child(cw)
+
+		var ctrl_row := HBoxContainer.new()
+		ctrl_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		ctrl_row.add_theme_constant_override("separation", 6)
+		cell.add_child(ctrl_row)
+
+		var minus_b := Button.new()
+		minus_b.text = "−"
+		minus_b.custom_minimum_size = Vector2(30, 26)
+		minus_b.disabled = cur_cnt <= 0
+		minus_b.pressed.connect(func() -> void: _adjust_card(cid, -1))
+		ctrl_row.add_child(minus_b)
+
+		var cnt_l := Label.new()
+		cnt_l.text = "%d / %d" % [cur_cnt, DuelTypes.COPY_LIMIT]
+		cnt_l.add_theme_font_size_override("font_size", 13)
+		cnt_l.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE if cur_cnt > 0 else DuelTheme.TEXT_MUTED)
+		ctrl_row.add_child(cnt_l)
+
+		var plus_b := Button.new()
+		plus_b.text = "+"
+		plus_b.custom_minimum_size = Vector2(30, 26)
+		plus_b.disabled = cur_cnt >= DuelTypes.COPY_LIMIT or _total_cards() >= DuelTypes.DECK_SIZE
+		plus_b.pressed.connect(func() -> void: _adjust_card(cid, 1))
+		ctrl_row.add_child(plus_b)
+
+	# Build sorted Decklist sidebar
+	var flat_ids: Array[StringName] = _flatten_counts()
+	var total: int = flat_ids.size()
+	var valid_res: Dictionary = DeckStore.validate_deck(editing_hero_id, flat_ids)
+	var is_valid: bool = bool(valid_res.get("valid", false))
+
+	ed_count_lbl.text = "%d / %d" % [total, DuelTypes.DECK_SIZE]
+	ed_count_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE if is_valid else DuelTheme.ACCENT_GOLD)
+	ed_save_btn.disabled = not is_valid
+	ed_save_battle_btn.disabled = not is_valid
+
+	var curve: Dictionary = DeckStore.summarize_curve(flat_ids)
+	var co: Array = curve["costs"]
+	var pi: Array = curve["pitches"]
+	ed_curve_lbl.text = "0C:%d  1C:%d  2C:%d  3+:%d   ·   %dA / %dT\n● %d   ●● %d   ●●● %d" % [
+		co[0], co[1], co[2], co[3], int(curve["attacks"]), int(curve["techs"]),
+		pi[0], pi[1], pi[2]
+	]
+
+	var included_defs: Array[CardDef] = []
+	for k: Variant in editing_counts.keys():
+		var cid2: StringName = k as StringName
+		if int(editing_counts[cid2]) > 0:
+			var cd: CardDef = CardCatalog.get_card_def(cid2)
+			if cd != null:
+				included_defs.append(cd)
+	included_defs.sort_custom(func(a: CardDef, b: CardDef) -> bool:
+		if a.cost != b.cost:
+			return a.cost < b.cost
+		return a.display_name < b.display_name
+	)
+
+	for cd: CardDef in included_defs:
+		var cid3: StringName = cd.id
+		var cnt3: int = int(editing_counts[cid3])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		ed_decklist_box.add_child(row)
+
+		var c_tag := Label.new()
+		c_tag.text = "[%d]" % cd.cost
+		c_tag.add_theme_font_size_override("font_size", 12)
+		c_tag.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+		row.add_child(c_tag)
+
+		var n_lbl := Label.new()
+		n_lbl.text = "%dx %s" % [cnt3, cd.display_name]
+		n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n_lbl.clip_text = true
+		n_lbl.add_theme_font_size_override("font_size", 13)
+		n_lbl.add_theme_color_override("font_color", DuelTypes.style_color(cd.style).lightened(0.30))
+		row.add_child(n_lbl)
+
+		var p_tag := Label.new()
+		p_tag.text = "+%d" % cd.charge
+		p_tag.add_theme_font_size_override("font_size", 11)
+		p_tag.add_theme_color_override("font_color", Color("#22d3ee") if cd.charge >= 3 else (Color("#facc15") if cd.charge == 2 else Color("#fb923c")))
+		row.add_child(p_tag)
+
+		var rm_b := Button.new()
+		rm_b.text = "−"
+		rm_b.custom_minimum_size = Vector2(24, 22)
+		rm_b.add_theme_font_size_override("font_size", 11)
+		rm_b.pressed.connect(func() -> void: _adjust_card(cid3, -1))
+		row.add_child(rm_b)
+
+		var ad_b := Button.new()
+		ad_b.text = "+"
+		ad_b.custom_minimum_size = Vector2(24, 22)
+		ad_b.add_theme_font_size_override("font_size", 11)
+		ad_b.disabled = cnt3 >= DuelTypes.COPY_LIMIT or total >= DuelTypes.DECK_SIZE
+		ad_b.pressed.connect(func() -> void: _adjust_card(cid3, 1))
+		row.add_child(ad_b)
+
+	if not is_valid:
+		var rem: int = DuelTypes.DECK_SIZE - total
+		ed_status_lbl.text = "Add %d more card%s to complete a legal 36-card deck." % [rem, "" if rem == 1 else "s"]
+	elif ed_status_lbl.text.begins_with("Add "):
+		ed_status_lbl.text = "Deck legal! Ready to save or battle."
+
+
+func _adjust_card(cid: StringName, delta: int) -> void:
+	var cur: int = int(editing_counts.get(cid, 0))
+	var next_val: int = clampi(cur + delta, 0, DuelTypes.COPY_LIMIT)
+	if delta > 0 and _total_cards() >= DuelTypes.DECK_SIZE:
+		return
+	if next_val <= 0:
+		editing_counts.erase(cid)
+	else:
+		editing_counts[cid] = next_val
+	_rebuild_pool_and_decklist()
+
+
+func _total_cards() -> int:
+	var s: int = 0
+	for v: Variant in editing_counts.values():
+		s += int(v)
+	return s
+
+
+func _flatten_counts() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for k: Variant in editing_counts.keys():
+		var cid: StringName = k as StringName
+		for _i: int in range(int(editing_counts[cid])):
+			out.append(cid)
+	return out
+
+
+func _on_reset_preset() -> void:
+	editing_counts.clear()
+	for cid: StringName in DeckStore.clone_preset_card_ids(editing_hero_id):
+		editing_counts[cid] = int(editing_counts.get(cid, 0)) + 1
+	ed_status_lbl.text = "Loaded Starter Preset."
+	_rebuild_pool_and_decklist()
+
+
+func _on_clear_deck() -> void:
+	editing_counts.clear()
+	ed_status_lbl.text = "Deck cleared."
+	_rebuild_pool_and_decklist()
+
+
+func _on_save_deck(go_battle: bool) -> void:
+	var flat_ids: Array[StringName] = _flatten_counts()
+	var valid_res: Dictionary = DeckStore.validate_deck(editing_hero_id, flat_ids)
+	if not bool(valid_res.get("valid", false)):
+		ed_status_lbl.text = ", ".join(valid_res.get("errors", []))
+		return
+	var saved: Dictionary = DeckStore.save_custom_deck(
+		editing_deck_id, ed_name_input.text, editing_hero_id, flat_ids
+	)
+	editing_deck_id = String(saved.get("id", ""))
+	ed_status_lbl.text = "Saved '%s'!" % String(saved.get("name", ""))
+	if go_battle:
+		battle_with_deck_requested.emit(editing_deck_id)
