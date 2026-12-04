@@ -79,6 +79,9 @@ var menu_modal_body: Label
 
 var hover_preview_panel: PanelContainer
 var hover_preview_holder: VBoxContainer
+var keyword_tooltip_vbox: VBoxContainer
+var _hovered_keyword_source: Control = null
+var _keyword_tip_tween: Tween
 
 # Portrait cache & Game-Feel state (trauma shake + state-delta popups)
 var _portrait_cache: Dictionary = {}
@@ -154,6 +157,48 @@ func _ready() -> void:
 		engine.play_card(HUMAN_IDX, slam.uid)
 		engine.submit_guard(AI_IDX, [g1.uid], true)
 		_refresh_ui()
+	elif OS.get_cmdline_user_args().has("--preview-samples"):
+		fast_ai = true
+		start_selected_match(&"sera", true, &"kade")
+		engine.players[HUMAN_IDX].hand.clear()
+		var sample_ids: Array[StringName] = [&"volt_uppercut", &"iron_stance", &"monowire_slash", &"chem_injector"]
+		var next_u: int = 950
+		for sid: StringName in sample_ids:
+			var sc := CardInstance.new(next_u, CardCatalog.get_card_def(sid), HUMAN_IDX)
+			next_u += 1
+			sc.zone = DuelTypes.Zone.HAND
+			if sid == &"volt_uppercut" or sid == &"chem_injector":
+				sc.apply_overclock()
+			engine.players[HUMAN_IDX].hand.append(sc)
+		engine.players[HUMAN_IDX].charge_pips = [
+			DuelTypes.Style.HEX,
+			DuelTypes.Style.BRAWL,
+			DuelTypes.Style.SHADOW,
+			DuelTypes.Style.CHEM,
+			DuelTypes.Style.COMMON,
+		]
+		engine.players[HUMAN_IDX].channeled_styles_this_turn = [DuelTypes.Style.HEX]
+		engine.players[HUMAN_IDX].shield = 2
+		if engine.players[HUMAN_IDX].deck.size() >= 2:
+			var b1: CardInstance = engine.players[HUMAN_IDX].deck[engine.players[HUMAN_IDX].deck.size() - 2]
+			var b2: CardInstance = engine.players[HUMAN_IDX].deck[engine.players[HUMAN_IDX].deck.size() - 1]
+			b1.apply_overclock()
+			engine.players[HUMAN_IDX].known_bottom_uids = [b1.uid, b2.uid]
+		if engine.players[AI_IDX].deck.size() >= 2:
+			var r1: CardInstance = engine.players[AI_IDX].deck.pop_front()
+			var r2: CardInstance = engine.players[AI_IDX].deck.pop_front()
+			r1.apply_overclock()
+			engine.players[AI_IDX].deck.append(r1)
+			engine.players[AI_IDX].deck.append(r2)
+			engine.players[AI_IDX].known_bottom_uids = [r1.uid, r2.uid]
+			engine._record_public_bottom_batch(engine.players[AI_IDX], [r1, r2], true, "T2 Channel")
+		_refresh_ui()
+		if OS.get_cmdline_user_args().has("--preview-tooltip") and hand_box.get_child_count() >= 2:
+			var sample_slot := hand_box.get_child(1) as Control
+			if sample_slot != null and sample_slot.get_child_count() > 0:
+				var sample_cw := sample_slot.get_child(0) as CardWidget
+				if sample_cw != null:
+					show_keyword_reminders_for_widget.call_deferred(sample_cw)
 	else:
 		_open_hero_select_modal()
 
@@ -431,6 +476,7 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 
 	sig_btn = Button.new()
 	sig_btn.text = "Signature"
+	sig_btn.icon = DuelIcon.get_kind_texture(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 16)
 	sig_btn.pressed.connect(_on_signature_pressed)
 	hud_row.add_child(sig_btn)
 
@@ -440,7 +486,7 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	hud_row.add_child(charge_box)
 
 	undo_channel_btn = Button.new()
-	undo_channel_btn.text = "Undo Channel"
+	undo_channel_btn.text = "↺ Undo Channel"
 	undo_channel_btn.pressed.connect(_on_undo_channel_pressed)
 	hud_row.add_child(undo_channel_btn)
 
@@ -463,14 +509,14 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	hand_scroll.name = "HandScroll"
 	hand_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	hand_scroll.custom_minimum_size = Vector2(0, 280)
+	hand_scroll.custom_minimum_size = Vector2(0, 308)
 	cards_row.add_child(hand_scroll)
 
-	# Margin headroom inside ScrollContainer so hover scale/overshoot never clips top/bottom card borders!
+	# Margin headroom inside ScrollContainer so hover/drag lift & tilt never clip top/bottom card borders!
 	var hand_pad := MarginContainer.new()
 	hand_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hand_pad.add_theme_constant_override("margin_top", 15)
-	hand_pad.add_theme_constant_override("margin_bottom", 13)
+	hand_pad.add_theme_constant_override("margin_top", 22)
+	hand_pad.add_theme_constant_override("margin_bottom", 14)
 	hand_pad.add_theme_constant_override("margin_left", 10)
 	hand_pad.add_theme_constant_override("margin_right", 10)
 	hand_scroll.add_child(hand_pad)
@@ -482,7 +528,7 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	hand_pad.add_child(hand_box)
 
 	chamber_holder = VBoxContainer.new()
-	chamber_holder.custom_minimum_size = Vector2(198, 280)
+	chamber_holder.custom_minimum_size = Vector2(202, 308)
 	chamber_holder.alignment = BoxContainer.ALIGNMENT_CENTER
 	cards_row.add_child(chamber_holder)
 
@@ -678,7 +724,7 @@ func _add_hero_choice_card(parent: GridContainer, h_id: StringName, heading: Str
 
 	var vb := VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 6)
 	main_h.add_child(vb)
 
 	var h_lbl := Label.new()
@@ -687,12 +733,26 @@ func _add_hero_choice_card(parent: GridContainer, h_id: StringName, heading: Str
 	h_lbl.add_theme_color_override("font_color", col.lightened(0.25))
 	vb.add_child(h_lbl)
 
-	var d_lbl := Label.new()
-	d_lbl.text = desc
-	d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	d_lbl.add_theme_font_size_override("font_size", 13)
-	vb.add_child(d_lbl)
+	var hdef: HeroDef = CardCatalog.get_hero_def(h_id)
+	if hdef != null:
+		var badge_row := HBoxContainer.new()
+		badge_row.add_theme_constant_override("separation", 6)
+		vb.add_child(badge_row)
+		badge_row.add_child(DuelIcon.make_style_pill(hdef.primary_style, DuelTypes.style_name(hdef.primary_style).to_upper(), 11, 14.0))
+		badge_row.add_child(DuelIcon.make_style_pill(hdef.secondary_style, DuelTypes.style_name(hdef.secondary_style).to_upper(), 11, 14.0))
+		badge_row.add_child(DuelIcon.make_style_pill(DuelTypes.Style.COMMON, "+ COMMON", 11, 13.0))
+
+	var d_rtl := RichTextLabel.new()
+	d_rtl.bbcode_enabled = true
+	d_rtl.fit_content = true
+	d_rtl.scroll_active = false
+	d_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	d_rtl.add_theme_font_size_override("normal_font_size", 13)
+	d_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
+	d_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d_rtl.text = DuelIcon.format_syndicate_bbcode(desc, 14)
+	vb.add_child(d_rtl)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 8)
@@ -792,6 +852,8 @@ func _build_codex_modal() -> void:
 		var st_val: int = int(f_opt["st"])
 		var fb := Button.new()
 		fb.text = String(f_opt["lbl"])
+		if st_val >= 0:
+			fb.icon = DuelIcon.get_style_texture(st_val as DuelTypes.Style, 15)
 		fb.pressed.connect(func() -> void: _open_codex_modal(st_val))
 		header.add_child(fb)
 
@@ -804,9 +866,17 @@ func _build_codex_modal() -> void:
 	)
 	header.add_child(close_b)
 
-	var sub := Label.new()
-	sub.text = "Deckbuilding Rule: Any Hero may equip cards from their 2 Syndicate Styles PLUS any Common card (Common Charge does not trigger Style Sync)."
-	sub.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	var sub := RichTextLabel.new()
+	sub.bbcode_enabled = true
+	sub.fit_content = true
+	sub.scroll_active = false
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("normal_font_size", 14)
+	sub.add_theme_color_override("default_color", DuelTheme.TEXT_MUTED)
+	sub.text = DuelIcon.format_syndicate_bbcode(
+		"Deckbuilding Rule: Any Hero may equip cards from their 2 Syndicate Styles PLUS any Common card (Common Charge does not trigger Style Sync).",
+		14
+	)
 	vb.add_child(sub)
 
 	var sc := ScrollContainer.new()
@@ -960,10 +1030,129 @@ func _build_hover_preview_layer() -> void:
 	hover_preview_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hover_preview_panel.add_child(hover_preview_holder)
 
+	keyword_tooltip_vbox = VBoxContainer.new()
+	keyword_tooltip_vbox.visible = false
+	keyword_tooltip_vbox.z_index = 110
+	keyword_tooltip_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	keyword_tooltip_vbox.add_theme_constant_override("separation", 6)
+	add_child(keyword_tooltip_vbox)
+
 
 # ---------------------------------------------------------------------------
-# HOVER QUICK-INSPECT PREVIEW & BBCODE LINKIFY
+# HOVER QUICK-INSPECT PREVIEW, KEYWORD REMINDERS & BBCODE LINKIFY
 # ---------------------------------------------------------------------------
+
+func _wire_keyword_tooltip(cw: CardWidget) -> void:
+	if cw == null:
+		return
+	if not cw.card_hovered.is_connected(show_keyword_reminders_for_widget):
+		cw.card_hovered.connect(show_keyword_reminders_for_widget)
+		cw.card_unhovered.connect(_on_card_widget_unhovered)
+
+
+func show_keyword_reminders_for_widget(cw: CardWidget) -> void:
+	if cw == null or cw.card == null or cw.is_being_dragged:
+		return
+	_hovered_keyword_source = cw
+	_show_keyword_reminders_beside(cw.get_global_rect(), cw.card.def)
+
+
+func _on_card_widget_unhovered(cw: CardWidget) -> void:
+	if _hovered_keyword_source == cw:
+		_hide_keyword_reminders()
+
+
+func _show_keyword_reminders_beside(anchor_rect: Rect2, def: CardDef) -> void:
+	if keyword_tooltip_vbox == null or def == null:
+		return
+	var reminders: Array[Dictionary] = DuelIcon.get_card_keyword_reminders(def)
+	if reminders.is_empty():
+		_hide_keyword_reminders()
+		return
+
+	_clear_children(keyword_tooltip_vbox)
+	for rem: Dictionary in reminders:
+		var col: Color = rem["color"] as Color
+		var card_p := PanelContainer.new()
+		card_p.custom_minimum_size = Vector2(234.0, 0.0)
+		card_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_p.add_theme_stylebox_override(
+			"panel",
+			DuelTheme.make_box(Color(0.06, 0.08, 0.14, 0.96), col.darkened(0.10), 2, 8, 8)
+		)
+
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 3)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card_p.add_child(vb)
+
+		var title_rtl := RichTextLabel.new()
+		title_rtl.bbcode_enabled = true
+		title_rtl.fit_content = true
+		title_rtl.scroll_active = false
+		title_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title_rtl.custom_minimum_size = Vector2(214.0, 0.0)
+		title_rtl.add_theme_font_size_override("normal_font_size", 13)
+		title_rtl.add_theme_color_override("default_color", col)
+		title_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_rtl.text = DuelIcon.format_syndicate_bbcode(String(rem["title"]), 13)
+		vb.add_child(title_rtl)
+
+		var body_rtl := RichTextLabel.new()
+		body_rtl.bbcode_enabled = true
+		body_rtl.fit_content = true
+		body_rtl.scroll_active = false
+		body_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body_rtl.custom_minimum_size = Vector2(214.0, 0.0)
+		body_rtl.add_theme_font_size_override("normal_font_size", 11)
+		body_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
+		body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body_rtl.text = DuelIcon.format_syndicate_bbcode(String(rem["body"]), 12)
+		vb.add_child(body_rtl)
+
+		keyword_tooltip_vbox.add_child(card_p)
+
+	keyword_tooltip_vbox.visible = true
+	_position_keyword_reminders(anchor_rect)
+	call_deferred("_reposition_active_keyword_reminders")
+
+	if not fast_ai and is_inside_tree():
+		if _keyword_tip_tween != null:
+			_keyword_tip_tween.kill()
+		keyword_tooltip_vbox.modulate.a = 0.0
+		_keyword_tip_tween = create_tween()
+		_keyword_tip_tween.tween_property(keyword_tooltip_vbox, "modulate:a", 1.0, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		keyword_tooltip_vbox.modulate.a = 1.0
+
+
+func _reposition_active_keyword_reminders() -> void:
+	if _hovered_keyword_source != null and is_instance_valid(_hovered_keyword_source) and keyword_tooltip_vbox != null and keyword_tooltip_vbox.visible:
+		_position_keyword_reminders(_hovered_keyword_source.get_global_rect())
+
+
+func _position_keyword_reminders(anchor_rect: Rect2) -> void:
+	if keyword_tooltip_vbox == null or not keyword_tooltip_vbox.visible:
+		return
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var min_sz: Vector2 = keyword_tooltip_vbox.get_combined_minimum_size()
+	var tip_sz: Vector2 = Vector2(maxf(234.0, min_sz.x), maxf(64.0, min_sz.y))
+	keyword_tooltip_vbox.size = tip_sz
+
+	# Prefer right side of the card (Hearthstone style); flip left if near right screen edge
+	var x: float = anchor_rect.end.x + 12.0
+	if x + tip_sz.x > vp_sz.x - 10.0:
+		x = anchor_rect.position.x - tip_sz.x - 12.0
+	x = clampf(x, 8.0, maxf(8.0, vp_sz.x - tip_sz.x - 8.0))
+	var y: float = clampf(anchor_rect.position.y, 10.0, maxf(10.0, vp_sz.y - tip_sz.y - 12.0))
+	keyword_tooltip_vbox.position = Vector2(x, y)
+
+
+func _hide_keyword_reminders() -> void:
+	_hovered_keyword_source = null
+	if keyword_tooltip_vbox != null:
+		keyword_tooltip_vbox.visible = false
+
 
 func _show_hover_preview_for_instance(c: CardInstance) -> void:
 	if c == null:
@@ -975,9 +1164,11 @@ func _show_hover_preview_for_instance(c: CardInstance) -> void:
 	_set_mouse_ignore_recursive(cw)
 	hover_preview_holder.add_child(cw)
 	hover_preview_panel.custom_minimum_size = Vector2.ZERO
-	hover_preview_panel.size = Vector2(204.0, 274.0)
+	hover_preview_panel.size = Vector2(212.0, 286.0)
 	hover_preview_panel.visible = true
 	_position_hover_preview()
+	_hovered_keyword_source = hover_preview_panel
+	_show_keyword_reminders_beside(hover_preview_panel.get_global_rect(), c.def)
 
 
 func _show_hover_preview_by_id(card_id: StringName, overclock_stacks: int = 0) -> void:
@@ -992,13 +1183,14 @@ func _show_hover_preview_by_id(card_id: StringName, overclock_stacks: int = 0) -
 func _hide_hover_preview() -> void:
 	if hover_preview_panel != null:
 		hover_preview_panel.visible = false
+	_hide_keyword_reminders()
 
 
 func _position_hover_preview() -> void:
 	var vp_size: Vector2 = get_viewport_rect().size
 	var mpos: Vector2 = get_local_mouse_position()
 	var min_sz: Vector2 = hover_preview_panel.get_combined_minimum_size()
-	if min_sz.x > 10.0 and min_sz.y > 10.0 and min_sz.y <= 320.0:
+	if min_sz.x > 10.0 and min_sz.y > 10.0 and min_sz.y <= 390.0:
 		hover_preview_panel.size = min_sz
 	var psize: Vector2 = hover_preview_panel.size
 	if psize.x < 10.0:
@@ -1009,6 +1201,8 @@ func _position_hover_preview() -> void:
 	pos.x = clampf(pos.x, 8.0, maxf(8.0, vp_size.x - psize.x - 8.0))
 	pos.y = clampf(pos.y, 8.0, maxf(8.0, vp_size.y - psize.y - 8.0))
 	hover_preview_panel.position = pos
+	if _hovered_keyword_source == hover_preview_panel and keyword_tooltip_vbox != null and keyword_tooltip_vbox.visible:
+		_position_keyword_reminders(Rect2(pos, psize))
 
 
 func _set_mouse_ignore_recursive(n: Node) -> void:
@@ -1058,6 +1252,7 @@ func _linkify_log_entry(plain: String) -> String:
 					nm,
 					"[color=#%s][url=card:%s:0]%s[/url][/color]" % [col_hex, String(cdef.id), nm]
 				)
+	escaped = DuelIcon.format_syndicate_bbcode(escaped, 14)
 	return "• " + escaped + "\n"
 
 
@@ -1100,6 +1295,47 @@ func _make_framed_portrait(sz: Vector2, border_col: Color, with_shader: bool = f
 		tex.add_child(overlay)
 
 	return {"box": box, "tex": tex, "mat": smat}
+
+
+func _make_signature_plaque(hero: HeroDef, atk_name: String, atk_pwr: int, sz: Vector2) -> PanelContainer:
+	var plaque := PanelContainer.new()
+	plaque.custom_minimum_size = sz
+	plaque.clip_contents = true
+	plaque.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#141b2c"), hero.accent_color, 2, 9, 6))
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 4)
+	plaque.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	hdr.add_theme_constant_override("separation", 5)
+	vb.add_child(hdr)
+	hdr.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 15.0))
+	hdr.add_child(DuelIcon.make_style(hero.primary_style, 14.0))
+	var tag := Label.new()
+	tag.text = "SIGNATURE"
+	tag.add_theme_font_size_override("font_size", 11)
+	tag.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	hdr.add_child(tag)
+
+	var sig_tex: Texture2D = CardWidget.get_card_art_texture(hero.signature_art_path)
+	if sig_tex != null:
+		var tr := TextureRect.new()
+		tr.custom_minimum_size = Vector2(0.0, maxf(40.0, sz.y - 52.0))
+		tr.texture = sig_tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		vb.add_child(tr)
+
+	var sn := Label.new()
+	sn.text = "%s (%d PWR)" % [atk_name, atk_pwr]
+	sn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sn.add_theme_font_size_override("font_size", 13)
+	sn.add_theme_color_override("font_color", DuelTheme.TEXT_PRIMARY)
+	vb.add_child(sn)
+	return plaque
 
 
 func add_trauma(amount: float) -> void:
@@ -1254,6 +1490,7 @@ func _refresh_ui() -> void:
 	var human: PlayerState = engine.players[HUMAN_IDX]
 	var rival: PlayerState = engine.players[AI_IDX]
 	var prio: int = engine.get_priority_player()
+	_hide_keyword_reminders()
 
 	# 1. Rival Top Bar + Portrait & Backdrop Shaders
 	if opp_portrait_tex != null:
@@ -1312,7 +1549,24 @@ func _refresh_ui() -> void:
 	sig_btn.tooltip_text = human.hero.signature_text
 	sig_btn.disabled = not engine.can_activate_signature(HUMAN_IDX)
 
-	undo_channel_btn.disabled = not engine.can_undo_channel(HUMAN_IDX)
+	var can_undo: bool = engine.can_undo_channel(HUMAN_IDX)
+	undo_channel_btn.disabled = not can_undo
+	if can_undo:
+		var undo_count: int = human.undoable_channels.size()
+		var last_rec: Dictionary = human.undoable_channels[undo_count - 1]
+		var last_card: CardInstance = human.find_in_channel(int(last_rec.get("card_uid", -1)))
+		var last_name: String = last_card.def.display_name if last_card != null else "last card"
+		undo_channel_btn.text = "↺ Undo Channel (%d)" % undo_count
+		undo_channel_btn.tooltip_text = "Return %s from Channel to your hand." % last_name
+		undo_channel_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#3d2c0d"), DuelTheme.ACCENT_GOLD, 2, 6, 10))
+		undo_channel_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#543d12"), Color("#fde047"), 2, 6, 10))
+		undo_channel_btn.add_theme_color_override("font_color", Color("#fef3c7"))
+	else:
+		undo_channel_btn.text = "↺ Undo Channel"
+		undo_channel_btn.tooltip_text = "Undo a Channel before playing a card or Signature."
+		undo_channel_btn.remove_theme_stylebox_override("normal")
+		undo_channel_btn.remove_theme_stylebox_override("hover")
+		undo_channel_btn.remove_theme_color_override("font_color")
 	player_scrap_btn.text = "Scrap (%d)" % human.scrap.size()
 	end_turn_btn.disabled = not (engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX and engine.winner == -1)
 
@@ -1330,14 +1584,7 @@ func _refresh_ui() -> void:
 		charge_box.add_child(none_lbl)
 	else:
 		for st: DuelTypes.Style in human.charge_pips:
-			var pip := PanelContainer.new()
-			var scol: Color = DuelTypes.style_color(st)
-			pip.add_theme_stylebox_override("panel", DuelTheme.make_box(scol.darkened(0.45), scol, 1, 5, 4))
-			var pl := Label.new()
-			pl.text = DuelTypes.style_name(st).to_upper()
-			pl.add_theme_font_size_override("font_size", 12)
-			pip.add_child(pl)
-			charge_box.add_child(pip)
+			charge_box.add_child(DuelIcon.make_style_pill(st, DuelTypes.style_name(st).to_upper(), 12, 15.0))
 	if human.next_attack_bonus_power > 0:
 		var buff_lbl := Label.new()
 		buff_lbl.text = "[Next Atk +%d Pwr]" % human.next_attack_bonus_power
@@ -1422,18 +1669,8 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 					_last_animated_combat_card_uid = atk_card.uid
 				clash_row.add_child(_wrap_animated_slot(atk_cw, atk_cw.custom_minimum_size, Vector2(-34.0, 0.0), Vector2(14.0, 0.0), do_lunge))
 			else:
-				var sig_plaque := PanelContainer.new()
-				sig_plaque.custom_minimum_size = Vector2(180, 96)
-				sig_plaque.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#182032"), atk_p.hero.accent_color, 2, 9, 10))
-				var sv := VBoxContainer.new()
-				sv.alignment = BoxContainer.ALIGNMENT_CENTER
-				sig_plaque.add_child(sv)
-				var sn := Label.new()
-				sn.text = "SIGNATURE\n%s" % atk_name
-				sn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				sn.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-				sv.add_child(sn)
-				clash_row.add_child(_wrap_animated_slot(sig_plaque, Vector2(180, 96), Vector2(-30.0, 0.0), Vector2(12.0, 0.0), not fast_ai))
+				var sig_plaque: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(184, 108))
+				clash_row.add_child(_wrap_animated_slot(sig_plaque, Vector2(184, 108), Vector2(-30.0, 0.0), Vector2(12.0, 0.0), not fast_ai))
 
 			var vs_lbl := Label.new()
 			vs_lbl.text = "▶"
@@ -1660,16 +1897,8 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 			_wire_card_hover(acw, atk_card)
 			clash.add_child(_wrap_animated_slot(acw, acw.custom_minimum_size, Vector2(-36.0, 0.0), Vector2(16.0, 0.0), should_anim))
 		else:
-			var sig_box := PanelContainer.new()
-			sig_box.custom_minimum_size = Vector2(150, 86)
-			sig_box.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#182032"), atk_p.hero.accent_color, 2, 8, 8))
-			var sl := Label.new()
-			sl.text = "%s\n(%d PWR)" % [atk_name, atk_pwr]
-			sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			sl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-			sig_box.add_child(sl)
-			clash.add_child(_wrap_animated_slot(sig_box, Vector2(150, 86), Vector2(-30.0, 0.0), Vector2(14.0, 0.0), should_anim))
+			var sig_box: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(168, 100))
+			clash.add_child(_wrap_animated_slot(sig_box, Vector2(168, 100), Vector2(-30.0, 0.0), Vector2(14.0, 0.0), should_anim))
 
 		# 2. Central Clash Outcome Badge
 		var badge := PanelContainer.new()
@@ -1798,11 +2027,15 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 		var cbadge := PanelContainer.new()
 		cbadge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		cbadge.add_theme_stylebox_override("panel", DuelTheme.make_box(scol.darkened(0.55), scol, 2, 8, 10))
+		var cb_row := HBoxContainer.new()
+		cb_row.add_theme_constant_override("separation", 8)
+		cbadge.add_child(cb_row)
+		cb_row.add_child(DuelIcon.make_style(st, 24.0))
 		var cl := Label.new()
 		cl.text = "+%d %s\nCHARGE" % [chg, DuelTypes.style_name(st).to_upper()]
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.add_theme_color_override("font_color", Color.WHITE)
-		cbadge.add_child(cl)
+		cb_row.add_child(cl)
 		crow.add_child(cbadge)
 		return true
 
@@ -1830,14 +2063,33 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 	for c: CardInstance in human.hand:
 		next_hand_uids[c.uid] = true
 		var cw := CardWidget.new()
+		cw.allow_drag_reorder = true
 		var eff_cost: int = engine.get_card_effective_cost(HUMAN_IDX, c)
 		var can_play: bool = engine.can_play_card(HUMAN_IDX, c.uid)
 		var can_channel: bool = engine.can_channel_card(HUMAN_IDX, c.uid)
 		var g_sel: bool = selected_guard_hand_uids.has(c.uid)
-		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, g_sel, false, is_chamber_pick, 1.0)
+		var can_chamber_this: bool = is_chamber_pick and engine.can_chamber_card(HUMAN_IDX, c.uid)
+		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, g_sel, false, can_chamber_this, 1.0)
 		cw.primary_clicked.connect(_on_hand_card_primary_clicked)
 		cw.channel_clicked.connect(_on_hand_card_channel_clicked)
-		hand_box.add_child(cw)
+		cw.drag_started.connect(_on_hand_card_drag_started)
+		cw.drag_moved.connect(_on_hand_card_drag_moved)
+		cw.drag_ended.connect(_on_hand_card_drag_ended)
+		_wire_keyword_tooltip(cw)
+
+		var slot := Control.new()
+		slot.name = "HandSlot_%d" % c.uid
+		slot.mouse_filter = Control.MOUSE_FILTER_PASS
+		slot.add_child(cw)
+		hand_box.add_child(slot)
+		var sync_slot_fn: Callable = func() -> void:
+			if is_instance_valid(slot) and is_instance_valid(cw):
+				var msz: Vector2 = cw.get_combined_minimum_size()
+				slot.custom_minimum_size = msz
+				cw.size = msz
+		cw.minimum_size_changed.connect(sync_slot_fn)
+		sync_slot_fn.call()
+
 		if not fast_ai and not _known_hand_uids.has(c.uid):
 			cw.play_deal_pop(float(deal_idx) * 0.045)
 			deal_idx += 1
@@ -1868,6 +2120,7 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		var ch_play: bool = engine.can_play_card(HUMAN_IDX, human.chamber.uid)
 		ch_w.setup(human.chamber, ch_cost, ch_play, false, is_human_guard, selected_guard_chamber, true, false, 0.90)
 		ch_w.primary_clicked.connect(_on_chamber_card_clicked)
+		_wire_keyword_tooltip(ch_w)
 		chamber_holder.add_child(ch_w)
 
 
@@ -1993,8 +2246,12 @@ func _make_hover_card_row(label_txt: String, c: CardInstance) -> PanelContainer:
 	var row_p := PanelContainer.new()
 	row_p.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#171f33"), scol.darkened(0.25), 1, 5, 4))
 	var row_h := HBoxContainer.new()
+	row_h.add_theme_constant_override("separation", 5)
 	row_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row_p.add_child(row_h)
+
+	row_h.add_child(DuelIcon.make_style(c.def.style, 14.0))
+	row_h.add_child(DuelIcon.make_card_type(c.def.card_type, 13.0))
 
 	var idx_l := Label.new()
 	idx_l.text = label_txt
@@ -2037,13 +2294,99 @@ func _on_hand_card_primary_clicked(card_uid: int) -> void:
 		return
 
 	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and engine.active_player == HUMAN_IDX:
-		if human.chamber == null or flush_chamber_checked:
+		if (human.chamber == null or flush_chamber_checked) and engine.can_chamber_card(HUMAN_IDX, card_uid):
 			engine.submit_chamber_step(HUMAN_IDX, flush_chamber_checked, card_uid)
 		return
 
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
 		if engine.can_play_card(HUMAN_IDX, card_uid):
 			engine.play_card(HUMAN_IDX, card_uid)
+
+
+func _on_hand_card_drag_started(_card_uid: int, _gpos: Vector2) -> void:
+	_hide_hover_preview()
+
+
+func _on_hand_card_drag_moved(card_uid: int, _gpos: Vector2) -> void:
+	var n_slots: int = hand_box.get_child_count()
+	if n_slots <= 1:
+		return
+	var cur_slot_idx: int = _find_hand_slot_index(card_uid)
+	if cur_slot_idx < 0:
+		return
+	var dragged_slot := hand_box.get_child(cur_slot_idx) as Control
+	if dragged_slot == null or dragged_slot.get_child_count() == 0:
+		return
+	var dragged_cw := dragged_slot.get_child(0) as CardWidget
+	if dragged_cw == null:
+		return
+
+	var drag_center_x: float = dragged_cw.global_position.x + dragged_cw.size.x * 0.5
+	var target_idx: int = 0
+	for i: int in range(n_slots):
+		var sl := hand_box.get_child(i) as Control
+		var sl_center_x: float = sl.global_position.x + sl.size.x * 0.5
+		if drag_center_x > sl_center_x:
+			target_idx = i + 1
+	if target_idx > cur_slot_idx:
+		target_idx -= 1
+	target_idx = clampi(target_idx, 0, n_slots - 1)
+	if target_idx != cur_slot_idx:
+		reorder_hand_visual(card_uid, target_idx)
+
+
+func _on_hand_card_drag_ended(_card_uid: int) -> void:
+	pass
+
+
+func _find_hand_slot_index(card_uid: int) -> int:
+	for i: int in range(hand_box.get_child_count()):
+		var sl := hand_box.get_child(i) as Control
+		if sl != null and sl.get_child_count() > 0:
+			var cw := sl.get_child(0) as CardWidget
+			if cw != null and cw.card != null and cw.card.uid == card_uid:
+				return i
+	return -1
+
+
+func reorder_hand_visual(card_uid: int, target_idx: int) -> bool:
+	var cur_slot_idx: int = _find_hand_slot_index(card_uid)
+	var n_slots: int = hand_box.get_child_count()
+	if cur_slot_idx < 0 or n_slots <= 1:
+		return false
+	var clamped_target: int = clampi(target_idx, 0, n_slots - 1)
+	if cur_slot_idx == clamped_target:
+		return true
+
+	# 1. First: capture visual global X of every card before moving container slots
+	var old_visual_gx: Dictionary = {}
+	for i: int in range(n_slots):
+		var sl := hand_box.get_child(i) as Control
+		if sl != null and sl.get_child_count() > 0:
+			var cw_i := sl.get_child(0) as CardWidget
+			if cw_i != null and cw_i.card != null:
+				old_visual_gx[cw_i.card.uid] = cw_i.global_position.x
+
+	# 2. Last: reorder PlayerState.hand and HBoxContainer slot, then synchronously sort slots
+	var dragged_slot := hand_box.get_child(cur_slot_idx) as Control
+	engine.reorder_hand_card(HUMAN_IDX, card_uid, clamped_target)
+	hand_box.move_child(dragged_slot, clamped_target)
+	hand_box.notification(Container.NOTIFICATION_SORT_CHILDREN)
+
+	# 3. Invert & Play: keep dragged card under cursor, smoothly tween displaced neighbors to 0
+	for i: int in range(n_slots):
+		var sl := hand_box.get_child(i) as Control
+		if sl == null or sl.get_child_count() == 0:
+			continue
+		var cw_i := sl.get_child(0) as CardWidget
+		if cw_i == null or cw_i.card == null or not old_visual_gx.has(cw_i.card.uid):
+			continue
+		var prev_gx: float = float(old_visual_gx[cw_i.card.uid])
+		if cw_i.card.uid == card_uid:
+			cw_i.position.x = prev_gx - sl.global_position.x
+		else:
+			cw_i.animate_neighbor_slide(prev_gx - sl.global_position.x)
+	return true
 
 
 func _on_hand_card_channel_clicked(card_uid: int) -> void:
@@ -2170,6 +2513,7 @@ func _open_scrap_modal(p_idx: int) -> void:
 	for c: CardInstance in p.scrap:
 		var cw := CardWidget.new()
 		cw.setup(c, c.get_base_cost(), false, false, false, false, false, false, 0.90)
+		_wire_keyword_tooltip(cw)
 		scrap_modal_grid.add_child(cw)
 	scrap_modal.visible = true
 	var close_b := scrap_modal.find_child("CloseScrapBtn", true, false) as Button
@@ -2183,6 +2527,10 @@ func _open_codex_modal(style_filter: int) -> void:
 	_clear_children(codex_grid)
 	var all_defs: Array[CardDef] = CardCatalog.get_all_deck_cards()
 	all_defs.sort_custom(func(a: CardDef, b: CardDef) -> bool:
+		var a_has_art: bool = not a.art_path.is_empty()
+		var b_has_art: bool = not b.art_path.is_empty()
+		if a_has_art != b_has_art:
+			return a_has_art
 		if a.style != b.style:
 			return int(a.style) < int(b.style)
 		if a.cost != b.cost:
@@ -2196,6 +2544,7 @@ func _open_codex_modal(style_filter: int) -> void:
 		var dummy := CardInstance.new(0, cdef, 0)
 		var cw := CardWidget.new()
 		cw.setup(dummy, cdef.cost, false, false, false, false, false, false, 0.92)
+		_wire_keyword_tooltip(cw)
 		codex_grid.add_child(cw)
 		shown += 1
 
@@ -2276,12 +2625,22 @@ func _restore_default_focus() -> void:
 		if fb != null:
 			fb.grab_focus()
 		return
-	if hand_box.get_child_count() > 0:
-		var cw := hand_box.get_child(0) as Control
-		if cw != null:
-			cw.grab_focus()
-			return
+	var first_hand_cw: CardWidget = _get_first_hand_card_widget()
+	if first_hand_cw != null:
+		first_hand_cw.grab_focus()
+		return
 	if not end_turn_btn.disabled:
 		end_turn_btn.grab_focus()
 	else:
 		menu_btn.grab_focus()
+
+
+func _get_first_hand_card_widget() -> CardWidget:
+	if hand_box == null or hand_box.get_child_count() == 0:
+		return null
+	var first_child: Node = hand_box.get_child(0)
+	if first_child is CardWidget:
+		return first_child as CardWidget
+	if first_child != null and first_child.get_child_count() > 0 and first_child.get_child(0) is CardWidget:
+		return first_child.get_child(0) as CardWidget
+	return null

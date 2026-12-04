@@ -9,7 +9,7 @@ Owns the rules of a 1v1 match: zones, turn structure, channeling for Charge, fre
 1. **Zones:** Each player owns seven zones: **Hero**, **Deck** (ordered top-to-bottom), **Hand**, **Chamber** (1 face-down slot), **Channel Zone** (temporary staging during the active turn), **Active Chain / Limbo** (card currently resolving), **Scrap** (graveyard), and **Exiled / Vanished** (removed ephemeral tokens). Every card instance has a unique ID and resides in exactly one zone at all times.
 2. **Match start (Hearthstone-style Coin opener, D-008):** Both Heroes start at Starting HP with an empty Chamber and Scrap. Decks are shuffled using a seeded Fisher–Yates RNG.
    - **Going 1st** draws `3` cards (`Hand Size - 1`).
-   - **Going 2nd** draws `4` cards (`Hand Size`) **plus** an ephemeral **Surge Cell** token (`0 Cost Common Technique`, `+1 Common Charge` [does *not* trigger Sync], `3 Guard`). Whenever *Surge Cell* is channeled, played, guarded with, flushed, or discarded, it **vanishes** (`Zone.EXILED`) instead of entering Deck or Scrap. Only the active player refills their hand at the end of each turn (no Turn-1 defender refill exception).
+   - **Going 2nd** draws `4` cards (`Hand Size`) **plus** an ephemeral **Surge Cell** token (`0 Cost Common Technique`, `+1 Common Charge` [does *not* trigger Sync], `3 Guard`). Whenever *Surge Cell* is channeled, played, guarded with, or discarded, it **vanishes** (`Zone.EXILED`) instead of entering Deck or Scrap, and ephemeral tokens **cannot be placed in the Chamber**. Only the active player refills their hand at the end of each turn (no Turn-1 defender refill exception).
 3. **Turn phases (Active Player):**
    - **Start Phase:** Reset temporary turn modifiers and refresh the Hero's once-per-turn **Signature**.
    - **Main Phase (Free-Flow):** The active player may take any number of the following actions in any order, as long as costs are paid:
@@ -20,7 +20,7 @@ Owns the rules of a 1v1 match: zones, turn structure, channeling for Charge, fre
    - **End Phase:**
      1. **Clear Charge:** Unspent Charge resets to `0`.
      2. **Stack Channel:** Move all non-ephemeral cards in the Channel Zone to the **bottom of your Deck** in the order chosen by the player (triggering any **Overclock** effects on those cards).
-     3. **Chamber Step:** If your Chamber is occupied, you may **Flush** that card to the bottom of your Deck (does *not* generate Charge or trigger Overclock `[ASSUMPTION]`). Then, if your Chamber is empty, you may place 1 card from Hand face-down into your Chamber.
+     3. **Chamber Step:** If your Chamber is occupied, you may **Flush** that card to the bottom of your Deck (does *not* generate Charge or trigger Overclock `[ASSUMPTION]`). Then, if your Chamber is empty, you may place 1 non-ephemeral card from Hand face-down into your Chamber (cards in Chamber can be **Played** or **Guarded** with, never **Channeled**).
      4. **Refill Hand:** Draw from the top of your Deck until you have Hand Size cards in Hand (if you already hold >= Hand Size due to card-draw effects, draw 0).
 4. **Combat Step (Flow A — Single Clean Guard Step):**
    1. **Declare:** Active player pays Charge and puts the Attack on the Active Chain (calculating upfront buffs such as **Sync** or **Chambered**).

@@ -14,6 +14,7 @@ extends Resource
 @export var signature_power: int = 1
 @export var signature_text: String = ""
 @export var signature_id: StringName = &""
+@export var signature_art_path: String = ""
 
 # 12 card IDs (2 copies of each = 24-card starter deck)
 @export var starter_card_ids: Array[StringName] = []

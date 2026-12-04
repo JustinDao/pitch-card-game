@@ -31,7 +31,7 @@
 
 ## Technical contract
 
-- Asset dimensions/aspect: `512x512` (`1:1` square) normalized PNGs for Hero portraits; procedural resolution-independent vector `_draw()` emblems + `.gdshader` effects for the 56 cards.
+- Asset dimensions/aspect: `512x512` (`1:1` square) normalized PNGs for Hero portraits; `512x288` (`16:9` widescreen) normalized PNGs for unique Card & Signature illustrations (`assets/art/cards/<card_id>.png`, `assets/art/signatures/<sig_id>.png`, with `CardEmblem` vector fallback while batch generation is staged); crisp vector Syndicate Style & Card Type glyphs (`src/ui/duel_icon.gd`).
 - Alpha/background: Full-bleed square portrait (`alpha: false`, dark atmospheric `#0e1320` vignette backdrop framed cleanly inside rounded Godot `PanelContainer` clip boxes).
 - Grid/tile/frame size: Single static portrait per Hero (`frames: 1`), animated via shader flash and `Control` tweens.
 - Anchor/pivot/baseline: Centered (`0.5, 0.5`), eyes positioned in upper-middle third (`38%–45%` from top).

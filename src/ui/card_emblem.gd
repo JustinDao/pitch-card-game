@@ -48,7 +48,7 @@ func _pick_motif(def: CardDef) -> Motif:
 		return Motif.ALCHEMICAL_FLASK
 	if cid in ["spark_bolt", "arc_capacitor", "coil_overcharge", "volt_uppercut", "surge_cell"]:
 		return Motif.LIGHTNING_COIL
-	if cid in ["core_slam", "overdrive_meteor", "plasma_barrage", "singularity_cannon", "aether_lance", "unstable_core"]:
+	if cid in ["core_slam", "overdrive_meteor", "plasma_barrage", "singularity_cannon", "aether_siphon", "unstable_core"]:
 		return Motif.PLASMA_CANNON
 	if cid in ["guard_breaker", "blackout_slam", "pit_clinch", "concussive_hook", "vendetta_lariat"]:
 		return Motif.SHATTER_BREAKER

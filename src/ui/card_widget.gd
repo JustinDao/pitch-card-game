@@ -2,9 +2,18 @@ class_name CardWidget
 extends PanelContainer
 
 const OVERCLOCK_FOIL_SHADER: Shader = preload("res://assets/shaders/overclock_foil.gdshader")
+const HOLD_TO_DRAG_MSEC: int = 160
+const MOVE_TO_DRAG_PX: float = 7.0
+
+static var _art_cache: Dictionary = {}
 
 signal primary_clicked(card_uid: int)
 signal channel_clicked(card_uid: int)
+signal drag_started(card_uid: int, global_pos: Vector2)
+signal drag_moved(card_uid: int, global_pos: Vector2)
+signal drag_ended(card_uid: int)
+signal card_hovered(card_widget: CardWidget)
+signal card_unhovered(card_widget: CardWidget)
 
 var card: CardInstance
 var effective_cost: int = 0
@@ -15,9 +24,37 @@ var guard_selected: bool = false
 var from_chamber_display: bool = false
 var chamber_select_mode: bool = false
 var interactive_hover: bool = true
+var allow_drag_reorder: bool = false
+var is_being_dragged: bool = false
 
 var _hover_tween: Tween
 var _deal_tween: Tween
+var _slide_tween: Tween
+var _left_pressing: bool = false
+var _press_global_pos: Vector2 = Vector2.ZERO
+var _press_time_msec: int = 0
+var _drag_grab_offset: Vector2 = Vector2.ZERO
+var _last_drag_global_x: float = 0.0
+
+
+static func get_card_art_texture(art_path: String) -> Texture2D:
+	if art_path.is_empty():
+		return null
+	if _art_cache.has(art_path):
+		return _art_cache[art_path] as Texture2D
+	if ResourceLoader.exists(art_path):
+		var loaded: Texture2D = load(art_path) as Texture2D
+		if loaded != null:
+			_art_cache[art_path] = loaded
+			return loaded
+	var abs_path: String = ProjectSettings.globalize_path(art_path)
+	if FileAccess.file_exists(abs_path):
+		var img := Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			var tex := ImageTexture.create_from_image(img)
+			_art_cache[art_path] = tex
+			return tex
+	return null
 
 
 func setup(
@@ -42,7 +79,7 @@ func setup(
 	chamber_select_mode = p_chamber_select_mode
 	interactive_hover = p_interactive_hover
 
-	custom_minimum_size = Vector2(roundf(188.0 * compact_scale), roundf(250.0 * compact_scale))
+	custom_minimum_size = Vector2(roundf(192.0 * compact_scale), roundf(272.0 * compact_scale))
 	focus_mode = Control.FOCUS_ALL if interactive_hover else Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive_hover else Control.CURSOR_ARROW
 
@@ -75,7 +112,7 @@ func play_deal_pop(delay_sec: float = 0.0) -> void:
 
 
 func _on_hover_enter() -> void:
-	if not interactive_hover or not is_inside_tree():
+	if not interactive_hover or is_being_dragged or not is_inside_tree():
 		return
 	pivot_offset = size * 0.5
 	z_index = 12
@@ -83,10 +120,14 @@ func _on_hover_enter() -> void:
 		_hover_tween.kill()
 	_hover_tween = create_tween()
 	_hover_tween.tween_property(self, "scale", Vector2(1.045, 1.045), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	card_hovered.emit(self)
 
 
 func _on_hover_exit() -> void:
+	if is_being_dragged:
+		return
 	z_index = 0
+	card_unhovered.emit(self)
 	if not is_inside_tree():
 		scale = Vector2.ONE
 		return
@@ -96,12 +137,92 @@ func _on_hover_exit() -> void:
 	_hover_tween.tween_property(self, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+func _process(delta: float) -> void:
+	if not _left_pressing and not is_being_dragged:
+		return
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if is_being_dragged:
+			_finish_drag()
+		else:
+			_left_pressing = false
+		return
+
+	var gmouse: Vector2 = get_global_mouse_position()
+	if _left_pressing and not is_being_dragged and allow_drag_reorder:
+		if gmouse.distance_to(_press_global_pos) >= MOVE_TO_DRAG_PX or (Time.get_ticks_msec() - _press_time_msec) >= HOLD_TO_DRAG_MSEC:
+			_begin_drag(gmouse)
+
+	if is_being_dragged:
+		var parent_ctrl := get_parent() as Control
+		if parent_ctrl != null:
+			var desired_local: Vector2 = (gmouse - _drag_grab_offset) - parent_ctrl.global_position
+			desired_local.y = clampf(desired_local.y - 10.0, -18.0, 8.0)
+			position = position.lerp(desired_local, clampf(delta * 30.0, 0.0, 1.0))
+		var vx: float = (gmouse.x - _last_drag_global_x) / maxf(delta, 0.001)
+		_last_drag_global_x = gmouse.x
+		var target_rot: float = clampf(vx * 0.00018, -0.09, 0.09)
+		rotation = lerpf(rotation, target_rot, clampf(delta * 18.0, 0.0, 1.0))
+		drag_moved.emit(card.uid, gmouse)
+
+
+func _begin_drag(gmouse: Vector2) -> void:
+	is_being_dragged = true
+	_last_drag_global_x = gmouse.x
+	pivot_offset = size * 0.5
+	z_index = 45
+	mouse_default_cursor_shape = Control.CURSOR_DRAG
+	if _slide_tween != null:
+		_slide_tween.kill()
+	if _hover_tween != null:
+		_hover_tween.kill()
+	_hover_tween = create_tween()
+	_hover_tween.tween_property(self, "scale", Vector2(1.065, 1.065), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	drag_started.emit(card.uid, gmouse)
+
+
+func _finish_drag() -> void:
+	is_being_dragged = false
+	_left_pressing = false
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive_hover else Control.CURSOR_ARROW
+	drag_ended.emit(card.uid)
+	animate_snap_to_slot()
+
+
+func animate_snap_to_slot() -> void:
+	if not is_inside_tree():
+		position = Vector2.ZERO
+		rotation = 0.0
+		scale = Vector2.ONE
+		z_index = 0
+		return
+	if _slide_tween != null:
+		_slide_tween.kill()
+	if _hover_tween != null:
+		_hover_tween.kill()
+	_slide_tween = create_tween().set_parallel(true)
+	_slide_tween.tween_property(self, "position", Vector2.ZERO, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_slide_tween.tween_property(self, "rotation", 0.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_slide_tween.tween_property(self, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_slide_tween.chain().tween_callback(func() -> void: z_index = 0)
+
+
+func animate_neighbor_slide(from_offset_x: float) -> void:
+	if not is_inside_tree() or absf(from_offset_x) < 0.5:
+		position.x = 0.0
+		return
+	if _slide_tween != null:
+		_slide_tween.kill()
+	position.x = from_offset_x
+	_slide_tween = create_tween()
+	_slide_tween.tween_property(self, "position:x", 0.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _rebuild_visuals(compact_scale: float) -> void:
 	for child: Node in get_children():
 		child.queue_free()
 
 	var style_col: Color = DuelTypes.style_color(card.def.style)
-	var border_col: Color = style_col.darkened(0.12)
+	var border_col: Color = style_col.darkened(0.10)
 	var bg_col: Color = Color("#182032")
 	var border_w: int = 2
 
@@ -122,14 +243,14 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		border_col = DuelTheme.ACCENT_GOLD
 		border_w = 2
 
-	add_theme_stylebox_override("panel", DuelTheme.make_box(bg_col, border_col, border_w, 9, 7))
+	add_theme_stylebox_override("panel", DuelTheme.make_box(bg_col, border_col, border_w, 9, 6))
 
 	var root_vbox := VBoxContainer.new()
 	root_vbox.add_theme_constant_override("separation", 3)
 	root_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(root_vbox)
 
-	# 1. Top Header: Cost | Name | Channel Charge
+	# 1. Top Header: Cost | Card Name | [Style Icon + Channel Charge]
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 5)
 	top_row.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -148,7 +269,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	cost_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cost_lbl := Label.new()
 	cost_lbl.text = "%d" % effective_cost
-	cost_lbl.add_theme_font_size_override("font_size", 15)
+	cost_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(14.0 * compact_scale))))
 	cost_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD if not cost_discounted else DuelTheme.ACCENT_PLAYABLE)
 	cost_badge.add_child(cost_lbl)
 	top_row.add_child(cost_badge)
@@ -157,44 +278,99 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	title_lbl.text = card.def.display_name
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.clip_text = true
-	title_lbl.add_theme_font_size_override("font_size", int(roundf(13.5 * compact_scale)) if compact_scale < 0.95 else 14)
+	title_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(13.5 * compact_scale))) if compact_scale < 0.95 else 14)
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_child(title_lbl)
 
 	var chg_badge := PanelContainer.new()
-	chg_badge.add_theme_stylebox_override("panel", DuelTheme.make_box(style_col.darkened(0.55), style_col, 1, 5, 3))
+	chg_badge.add_theme_stylebox_override("panel", DuelTheme.make_box(style_col.darkened(0.56), style_col, 1, 5, 3))
 	chg_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chg_row := HBoxContainer.new()
+	chg_row.add_theme_constant_override("separation", 3)
+	chg_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chg_badge.add_child(chg_row)
+	chg_row.add_child(DuelIcon.make_style(card.def.style, maxf(10.0, roundf(13.0 * compact_scale))))
 	var chg_lbl := Label.new()
 	chg_lbl.text = "+%d" % card.def.charge
-	chg_lbl.add_theme_font_size_override("font_size", 13)
+	chg_lbl.add_theme_font_size_override("font_size", maxi(10, int(roundf(12.5 * compact_scale))))
 	chg_lbl.add_theme_color_override("font_color", Color.WHITE)
-	chg_badge.add_child(chg_lbl)
+	chg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chg_row.add_child(chg_lbl)
 	top_row.add_child(chg_badge)
 
-	# 2. Style & Type strip + Overclock stacks
+	# 2. Syndicate Style Crest + Card Type Icon Strip + Overclock Badge
 	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override("separation", 4)
 	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_vbox.add_child(sub_row)
 
-	var type_str: String = "ATK" if card.def.card_type == DuelTypes.CardType.ATTACK else "TECH"
-	var sub_lbl := Label.new()
-	sub_lbl.text = "%s · %s" % [DuelTypes.style_name(card.def.style).to_upper(), type_str]
-	sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sub_lbl.add_theme_font_size_override("font_size", 11)
-	sub_lbl.add_theme_color_override("font_color", style_col.lightened(0.25))
-	sub_row.add_child(sub_lbl)
+	var sub_font_sz: int = maxi(9, int(roundf(11.0 * compact_scale)))
+	var icon_sz: float = maxf(10.0, roundf(13.5 * compact_scale))
+
+	sub_row.add_child(DuelIcon.make_style(card.def.style, icon_sz))
+	var style_lbl := Label.new()
+	style_lbl.text = DuelTypes.style_name(card.def.style).to_upper()
+	style_lbl.add_theme_font_size_override("font_size", sub_font_sz)
+	style_lbl.add_theme_color_override("font_color", style_col.lightened(0.28))
+	sub_row.add_child(style_lbl)
+
+	var dot_lbl := Label.new()
+	dot_lbl.text = "·"
+	dot_lbl.add_theme_font_size_override("font_size", sub_font_sz)
+	dot_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	sub_row.add_child(dot_lbl)
+
+	sub_row.add_child(DuelIcon.make_card_type(card.def.card_type, icon_sz - 1.0))
+	var type_lbl := Label.new()
+	type_lbl.text = "ATK" if card.def.card_type == DuelTypes.CardType.ATTACK else "TECH"
+	type_lbl.add_theme_font_size_override("font_size", sub_font_sz)
+	type_lbl.add_theme_color_override("font_color", DuelIcon.color_for_card_type(card.def.card_type))
+	sub_row.add_child(type_lbl)
+
+	if card.def.has_chamber_counter():
+		sub_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_COUNTER, DuelTheme.ACCENT_GOLD, icon_sz - 1.0))
+
+	var sub_spacer := Control.new()
+	sub_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_row.add_child(sub_spacer)
 
 	if card.overclock_stacks > 0:
 		var oc_lbl := Label.new()
 		oc_lbl.text = "⚡ OC +%d" % card.overclock_stacks
-		oc_lbl.add_theme_font_size_override("font_size", 11)
+		oc_lbl.add_theme_font_size_override("font_size", sub_font_sz)
 		oc_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 		sub_row.add_child(oc_lbl)
 
-	# 3. Illustrated Vector Emblem Art Plate + Optional Holographic Foil Shader
-	var emblem := CardEmblem.new()
-	emblem.setup(card.def, card.overclock_stacks, roundf(44.0 * compact_scale))
-	root_vbox.add_child(emblem)
+	# 3. Widescreen Art Plate (512x288 Painterly Texture with Vector Emblem Fallback + Foil Shader)
+	var art_h: float = roundf(84.0 * compact_scale)
+	var art_frame := PanelContainer.new()
+	art_frame.clip_contents = true
+	art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var art_border_col: Color = DuelTheme.ACCENT_GOLD if card.overclock_stacks > 0 else style_col.darkened(0.08)
+	art_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b101b"), art_border_col, 1, 6, 0))
+	root_vbox.add_child(art_frame)
+
+	var art_stack := Control.new()
+	art_stack.custom_minimum_size = Vector2(0.0, art_h)
+	art_stack.clip_contents = true
+	art_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art_frame.add_child(art_stack)
+
+	var art_tex: Texture2D = get_card_art_texture(card.def.art_path)
+	if art_tex != null:
+		var tex_rect := TextureRect.new()
+		tex_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tex_rect.texture = art_tex
+		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_stack.add_child(tex_rect)
+	else:
+		var emblem := CardEmblem.new()
+		emblem.setup(card.def, card.overclock_stacks, art_h)
+		emblem.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		art_stack.add_child(emblem)
 
 	if card.overclock_stacks > 0 or card.def.is_ephemeral:
 		var foil_rect := ColorRect.new()
@@ -205,28 +381,73 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		smat.set_shader_parameter("foil_color_b", style_col.lightened(0.30))
 		smat.set_shader_parameter("intensity", 0.85 if card.def.is_ephemeral else (0.95 + 0.40 * float(card.overclock_stacks)))
 		foil_rect.material = smat
-		emblem.add_child(foil_rect)
+		art_stack.add_child(foil_rect)
 
-	# 4. Rules Text Box
+	# Floating Sync [Style] corner chip over bottom-left of art plate when card has a Sync trigger
+	if card.def.sync_style != DuelTypes.Style.COMMON:
+		var sync_col: Color = DuelTypes.style_color(card.def.sync_style)
+		var sync_margin := MarginContainer.new()
+		sync_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		sync_margin.add_theme_constant_override("margin_left", 4)
+		sync_margin.add_theme_constant_override("margin_bottom", 4)
+		sync_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_stack.add_child(sync_margin)
+
+		var sync_pill := PanelContainer.new()
+		sync_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		sync_pill.size_flags_vertical = Control.SIZE_SHRINK_END
+		sync_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sync_pill.add_theme_stylebox_override(
+			"panel",
+			DuelTheme.make_box(Color(0.05, 0.08, 0.14, 0.88), sync_col, 1, 4, 3)
+		)
+		var sync_h := HBoxContainer.new()
+		sync_h.add_theme_constant_override("separation", 3)
+		sync_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sync_pill.add_child(sync_h)
+		sync_h.add_child(DuelIcon.make_style(card.def.sync_style, maxf(9.0, roundf(11.5 * compact_scale))))
+		var sync_l := Label.new()
+		sync_l.text = "SYNC"
+		sync_l.add_theme_font_size_override("font_size", maxi(8, int(roundf(9.5 * compact_scale))))
+		sync_l.add_theme_color_override("font_color", sync_col.lightened(0.32))
+		sync_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sync_h.add_child(sync_l)
+		sync_margin.add_child(sync_pill)
+
+	# 4. Rules Text Box (Fixed-height box so every card has 100% uniform height!)
 	var body_panel := PanelContainer.new()
 	body_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#101522"), Color("#222b42"), 1, 5, 5))
+	body_panel.clip_contents = true
+	body_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#101522"), Color("#222b42"), 1, 5, 4))
 	body_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_vbox.add_child(body_panel)
 
-	var rules_lbl := Label.new()
-	rules_lbl.text = card.def.rules_text
-	rules_lbl.custom_minimum_size = Vector2(roundf(156.0 * compact_scale), 0.0)
-	rules_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rules_lbl.add_theme_font_size_override("font_size", 12)
-	rules_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_PRIMARY)
-	body_panel.add_child(rules_lbl)
+	var rules_font_sz: int = maxi(9, int(roundf(11.5 * compact_scale)))
+	var rules_icon_sz: int = maxi(10, int(roundf(13.0 * compact_scale)))
+	var rules_rtl := RichTextLabel.new()
+	rules_rtl.bbcode_enabled = true
+	rules_rtl.fit_content = false
+	rules_rtl.scroll_active = false
+	rules_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rules_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rules_rtl.custom_minimum_size = Vector2(roundf(164.0 * compact_scale), 0.0)
+	rules_rtl.add_theme_font_size_override("normal_font_size", rules_font_sz)
+	rules_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
+	rules_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rules_rtl.text = DuelIcon.format_syndicate_bbcode(card.def.rules_text, rules_icon_sz, true)
+	body_panel.add_child(rules_rtl)
 
-	# 5. Stats Row: Power | Guard
+	# 5. Stats Row: [Attack/Tech Icon + Power] | [Shield Icon + Guard]
 	var stats_row := HBoxContainer.new()
+	stats_row.add_theme_constant_override("separation", 4)
 	stats_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_vbox.add_child(stats_row)
 
+	var stat_font_sz: int = maxi(10, int(roundf(13.5 * compact_scale)))
+	var stat_icon_sz: float = maxf(11.0, roundf(14.5 * compact_scale))
+
+	stats_row.add_child(DuelIcon.make_card_type(card.def.card_type, stat_icon_sz))
 	var pwr_lbl := Label.new()
 	if card.def.card_type == DuelTypes.CardType.ATTACK:
 		pwr_lbl.text = "PWR %d" % card.get_base_power()
@@ -236,15 +457,16 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		)
 	else:
 		pwr_lbl.text = "TECH"
-		pwr_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+		pwr_lbl.add_theme_color_override("font_color", Color("#93c5fd"))
 	pwr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pwr_lbl.add_theme_font_size_override("font_size", 14)
+	pwr_lbl.add_theme_font_size_override("font_size", stat_font_sz)
 	stats_row.add_child(pwr_lbl)
 
 	var eff_grd: int = card.get_effective_guard(from_chamber_display)
+	stats_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, stat_icon_sz))
 	var grd_lbl := Label.new()
 	grd_lbl.text = "GRD %d" % eff_grd
-	grd_lbl.add_theme_font_size_override("font_size", 14)
+	grd_lbl.add_theme_font_size_override("font_size", stat_font_sz)
 	grd_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
 	stats_row.add_child(grd_lbl)
 
@@ -252,6 +474,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	if guard_mode:
 		var g_btn := Button.new()
 		g_btn.text = "✓ GUARDING" if guard_selected else ("Guard (%d)" % eff_grd)
+		g_btn.icon = DuelIcon.get_kind_texture(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, 14)
 		g_btn.add_theme_font_size_override("font_size", 12)
 		g_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
 		root_vbox.add_child(g_btn)
@@ -268,6 +491,11 @@ func _rebuild_visuals(compact_scale: float) -> void:
 
 		var play_btn := Button.new()
 		play_btn.text = "Play"
+		play_btn.icon = DuelIcon.get_kind_texture(
+			DuelIcon.kind_for_card_type(card.def.card_type),
+			DuelIcon.color_for_card_type(card.def.card_type),
+			14
+		)
 		play_btn.disabled = not can_play_now
 		play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		play_btn.add_theme_font_size_override("font_size", 12)
@@ -276,7 +504,11 @@ func _rebuild_visuals(compact_scale: float) -> void:
 
 		if can_channel_now:
 			var channel_btn := Button.new()
-			channel_btn.text = "Channel +%d" % card.def.charge
+			channel_btn.text = "Chan +%d" % card.def.charge
+			channel_btn.tooltip_text = "Channel %s for +%d %s Charge (stacks to bottom of Deck)" % [
+				card.def.display_name, card.def.charge, DuelTypes.style_name(card.def.style)
+			]
+			channel_btn.icon = DuelIcon.get_style_texture(card.def.style, 14)
 			channel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			channel_btn.add_theme_font_size_override("font_size", 12)
 			channel_btn.pressed.connect(func() -> void: channel_clicked.emit(card.uid))
@@ -288,12 +520,34 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.pressed:
-			if mb.button_index == MOUSE_BUTTON_LEFT:
-				primary_clicked.emit(card.uid)
-				accept_event()
-			elif mb.button_index == MOUSE_BUTTON_RIGHT and can_channel_now:
-				channel_clicked.emit(card.uid)
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				if allow_drag_reorder:
+					_left_pressing = true
+					_press_global_pos = mb.global_position
+					_press_time_msec = Time.get_ticks_msec()
+					_drag_grab_offset = mb.global_position - global_position
+					accept_event()
+				else:
+					primary_clicked.emit(card.uid)
+					accept_event()
+			else:
+				if is_being_dragged:
+					_finish_drag()
+					accept_event()
+				elif _left_pressing:
+					_left_pressing = false
+					if Rect2(Vector2.ZERO, size).grow(10.0).has_point(mb.position):
+						primary_clicked.emit(card.uid)
+					accept_event()
+		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and can_channel_now and not is_being_dragged:
+			channel_clicked.emit(card.uid)
+			accept_event()
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _left_pressing and not is_being_dragged and allow_drag_reorder:
+			if mm.global_position.distance_to(_press_global_pos) >= MOVE_TO_DRAG_PX:
+				_begin_drag(mm.global_position)
 				accept_event()
 	elif event.is_action_pressed("ui_accept"):
 		primary_clicked.emit(card.uid)

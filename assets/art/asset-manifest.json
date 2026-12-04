@@ -3,37 +3,8 @@
   "art_direction_brief": "assets/art/art-direction-brief.md",
   "assets": [
     {
-      "id": "hero-portrait-sera",
-      "role": "Hero portrait (Sera, Foundry Enforcer)",
-      "path": "assets/art/heroes/sera.png",
-      "status": "approved",
-      "technical": {
-        "dimensions": "512x512",
-        "alpha": false,
-        "anchor": "center",
-        "frames": 1,
-        "filtering": "linear"
-      },
-      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
-      "source": {
-        "kind": "ai-generated",
-        "url_or_tool": "Antigravity image-generator subagent",
-        "creator": "project-team",
-        "created_at": "2026-12-03",
-        "license": "project-owned-generated",
-        "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
-        "prompt_or_source_record": "Style seed anchor following assets/art/art-direction-brief.md"
-      },
-      "verification": {
-        "native_scale_reviewed": true,
-        "in_engine_reviewed": true,
-        "technical_checks_passed": true,
-        "approved_by": "balance-and-art-pass"
-      }
-    },
-    {
       "id": "hero-portrait-kade",
-      "role": "Hero portrait (Kade, Nightwire Blade)",
+      "role": "Hero portrait (kade)",
       "path": "assets/art/heroes/kade.png",
       "status": "approved",
       "technical": {
@@ -43,26 +14,32 @@
         "frames": 1,
         "filtering": "linear"
       },
-      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
       "source": {
         "kind": "ai-generated",
-        "url_or_tool": "Antigravity image-generator subagent (referenced against sera.png)",
+        "url_or_tool": "Antigravity image-generator subagent",
         "creator": "project-team",
         "created_at": "2026-12-03",
         "license": "project-owned-generated",
         "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
-        "prompt_or_source_record": "Generated from sera.png style reference per assets/art/art-direction-brief.md"
+        "prompt_or_source_record": "Referenced against sera.png per assets/art/art-direction-brief.md"
       },
       "verification": {
         "native_scale_reviewed": true,
         "in_engine_reviewed": true,
         "technical_checks_passed": true,
-        "approved_by": "balance-and-art-pass"
+        "approved_by": "user-approved-style"
       }
     },
     {
       "id": "hero-portrait-lyra",
-      "role": "Hero portrait (Lyra, Spark Alchemist)",
+      "role": "Hero portrait (lyra)",
       "path": "assets/art/heroes/lyra.png",
       "status": "approved",
       "technical": {
@@ -72,26 +49,67 @@
         "frames": 1,
         "filtering": "linear"
       },
-      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
       "source": {
         "kind": "ai-generated",
-        "url_or_tool": "Antigravity image-generator subagent (referenced against sera.png)",
+        "url_or_tool": "Antigravity image-generator subagent",
         "creator": "project-team",
         "created_at": "2026-12-03",
         "license": "project-owned-generated",
         "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
-        "prompt_or_source_record": "Generated from sera.png style reference per assets/art/art-direction-brief.md"
+        "prompt_or_source_record": "Referenced against sera.png per assets/art/art-direction-brief.md"
       },
       "verification": {
         "native_scale_reviewed": true,
         "in_engine_reviewed": true,
         "technical_checks_passed": true,
-        "approved_by": "balance-and-art-pass"
+        "approved_by": "user-approved-style"
+      }
+    },
+    {
+      "id": "hero-portrait-sera",
+      "role": "Hero portrait (sera)",
+      "path": "assets/art/heroes/sera.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x512",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "Referenced against sera.png per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-style"
       }
     },
     {
       "id": "hero-portrait-vane",
-      "role": "Hero portrait (Vane, Pit Sovereign)",
+      "role": "Hero portrait (vane)",
       "path": "assets/art/heroes/vane.png",
       "status": "approved",
       "technical": {
@@ -101,21 +119,2261 @@
         "frames": 1,
         "filtering": "linear"
       },
-      "visual_locks": ["palette", "silhouette", "proportions", "facing", "light-direction"],
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "proportions",
+        "facing",
+        "light-direction"
+      ],
       "source": {
         "kind": "ai-generated",
-        "url_or_tool": "Antigravity image-generator subagent (referenced against sera.png)",
+        "url_or_tool": "Antigravity image-generator subagent",
         "creator": "project-team",
         "created_at": "2026-12-03",
         "license": "project-owned-generated",
         "attribution": "Pre-generated character bust portrait; declare under pre-generated AI art if shipping on Steam",
-        "prompt_or_source_record": "Generated from sera.png style reference per assets/art/art-direction-brief.md"
+        "prompt_or_source_record": "Referenced against sera.png per assets/art/art-direction-brief.md"
       },
       "verification": {
         "native_scale_reviewed": true,
         "in_engine_reviewed": true,
         "technical_checks_passed": true,
-        "approved_by": "balance-and-art-pass"
+        "approved_by": "user-approved-style"
+      }
+    },
+    {
+      "id": "ui-icon-style-brawl",
+      "role": "Inline Syndicate BBCode & UI icon (style_brawl)",
+      "path": "assets/art/icons/style_brawl.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette"
+      ],
+      "source": {
+        "kind": "procedural-vector-rasterized",
+        "url_or_tool": "8x supersampled Pillow vector rasterizer matching src/ui/duel_icon.gd",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-code",
+        "attribution": "Procedural geometric Syndicate crest",
+        "prompt_or_source_record": "Deterministic 256x256 -> 32x32 LANCZOS RGBA with alpha color bleed"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-style"
+      }
+    },
+    {
+      "id": "ui-icon-style-chem",
+      "role": "Inline Syndicate BBCode & UI icon (style_chem)",
+      "path": "assets/art/icons/style_chem.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette"
+      ],
+      "source": {
+        "kind": "procedural-vector-rasterized",
+        "url_or_tool": "8x supersampled Pillow vector rasterizer matching src/ui/duel_icon.gd",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-code",
+        "attribution": "Procedural geometric Syndicate crest",
+        "prompt_or_source_record": "Deterministic 256x256 -> 32x32 LANCZOS RGBA with alpha color bleed"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-style"
+      }
+    },
+    {
+      "id": "ui-icon-style-common",
+      "role": "Inline Syndicate BBCode & UI icon (style_common)",
+      "path": "assets/art/icons/style_common.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette"
+      ],
+      "source": {
+        "kind": "procedural-vector-rasterized",
+        "url_or_tool": "8x supersampled Pillow vector rasterizer matching src/ui/duel_icon.gd",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-code",
+        "attribution": "Procedural geometric Syndicate crest",
+        "prompt_or_source_record": "Deterministic 256x256 -> 32x32 LANCZOS RGBA with alpha color bleed"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-style"
+      }
+    },
+    {
+      "id": "ui-icon-style-hex",
+      "role": "Inline Syndicate BBCode & UI icon (style_hex)",
+      "path": "assets/art/icons/style_hex.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette"
+      ],
+      "source": {
+        "kind": "procedural-vector-rasterized",
+        "url_or_tool": "8x supersampled Pillow vector rasterizer matching src/ui/duel_icon.gd",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-code",
+        "attribution": "Procedural geometric Syndicate crest",
+        "prompt_or_source_record": "Deterministic 256x256 -> 32x32 LANCZOS RGBA with alpha color bleed"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-style"
+      }
+    },
+    {
+      "id": "ui-icon-style-shadow",
+      "role": "Inline Syndicate BBCode & UI icon (style_shadow)",
+      "path": "assets/art/icons/style_shadow.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette"
+      ],
+      "source": {
+        "kind": "procedural-vector-rasterized",
+        "url_or_tool": "8x supersampled Pillow vector rasterizer matching src/ui/duel_icon.gd",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-code",
+        "attribution": "Procedural geometric Syndicate crest",
+        "prompt_or_source_record": "Deterministic 256x256 -> 32x32 LANCZOS RGBA with alpha color bleed"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-style"
+      }
+    },
+    {
+      "id": "card-art-acid-arc",
+      "role": "Unique card illustration (acid_arc)",
+      "path": "assets/art/cards/acid_arc.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-adrenaline-spike",
+      "role": "Unique card illustration (adrenaline_spike)",
+      "path": "assets/art/cards/adrenaline_spike.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-aether-siphon",
+      "role": "Unique card illustration (aether_siphon)",
+      "path": "assets/art/cards/aether_siphon.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-ambush-garrote",
+      "role": "Unique card illustration (ambush_garrote)",
+      "path": "assets/art/cards/ambush_garrote.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-arc-capacitor",
+      "role": "Unique card illustration (arc_capacitor)",
+      "path": "assets/art/cards/arc_capacitor.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-blackout-slam",
+      "role": "Unique card illustration (blackout_slam)",
+      "path": "assets/art/cards/blackout_slam.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-bloodied-knuckles",
+      "role": "Unique card illustration (bloodied_knuckles)",
+      "path": "assets/art/cards/bloodied_knuckles.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-catalyst-surge",
+      "role": "Unique card illustration (catalyst_surge)",
+      "path": "assets/art/cards/catalyst_surge.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-cheap-shot",
+      "role": "Unique card illustration (cheap_shot)",
+      "path": "assets/art/cards/cheap_shot.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-chem-injector",
+      "role": "Unique card illustration (chem_injector)",
+      "path": "assets/art/cards/chem_injector.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-coil-overcharge",
+      "role": "Unique card illustration (coil_overcharge)",
+      "path": "assets/art/cards/coil_overcharge.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-concussive-hook",
+      "role": "Unique card illustration (concussive_hook)",
+      "path": "assets/art/cards/concussive_hook.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-core-slam",
+      "role": "Unique card illustration (core_slam)",
+      "path": "assets/art/cards/core_slam.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-counter-grapple",
+      "role": "Unique card illustration (counter_grapple)",
+      "path": "assets/art/cards/counter_grapple.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-emp-scrambler",
+      "role": "Unique card illustration (emp_scrambler)",
+      "path": "assets/art/cards/emp_scrambler.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-execution-wire",
+      "role": "Unique card illustration (execution_wire)",
+      "path": "assets/art/cards/execution_wire.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-guard-breaker",
+      "role": "Unique card illustration (guard_breaker)",
+      "path": "assets/art/cards/guard_breaker.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-haymaker",
+      "role": "Unique card illustration (haymaker)",
+      "path": "assets/art/cards/haymaker.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-iron-stance",
+      "role": "Unique card illustration (iron_stance)",
+      "path": "assets/art/cards/iron_stance.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-jawbreaker",
+      "role": "Unique card illustration (jawbreaker)",
+      "path": "assets/art/cards/jawbreaker.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-kinetic-brace",
+      "role": "Unique card illustration (kinetic_brace)",
+      "path": "assets/art/cards/kinetic_brace.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-kingmaker-blow",
+      "role": "Unique card illustration (kingmaker_blow)",
+      "path": "assets/art/cards/kingmaker_blow.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-knuckle-check",
+      "role": "Unique card illustration (knuckle_check)",
+      "path": "assets/art/cards/knuckle_check.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-mercenary-cleaver",
+      "role": "Unique card illustration (mercenary_cleaver)",
+      "path": "assets/art/cards/mercenary_cleaver.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-mirage-riposte",
+      "role": "Unique card illustration (mirage_riposte)",
+      "path": "assets/art/cards/mirage_riposte.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-monowire-slash",
+      "role": "Unique card illustration (monowire_slash)",
+      "path": "assets/art/cards/monowire_slash.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-nerve-strike",
+      "role": "Unique card illustration (nerve_strike)",
+      "path": "assets/art/cards/nerve_strike.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-neural-tap",
+      "role": "Unique card illustration (neural_tap)",
+      "path": "assets/art/cards/neural_tap.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-neuro-solvent",
+      "role": "Unique card illustration (neuro_solvent)",
+      "path": "assets/art/cards/neuro_solvent.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-overdrive-meteor",
+      "role": "Unique card illustration (overdrive_meteor)",
+      "path": "assets/art/cards/overdrive_meteor.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-pit-clinch",
+      "role": "Unique card illustration (pit_clinch)",
+      "path": "assets/art/cards/pit_clinch.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-plasma-barrage",
+      "role": "Unique card illustration (plasma_barrage)",
+      "path": "assets/art/cards/plasma_barrage.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-prism-barrier",
+      "role": "Unique card illustration (prism_barrier)",
+      "path": "assets/art/cards/prism_barrier.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-quickdraw-lunge",
+      "role": "Unique card illustration (quickdraw_lunge)",
+      "path": "assets/art/cards/quickdraw_lunge.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-reactor-vent",
+      "role": "Unique card illustration (reactor_vent)",
+      "path": "assets/art/cards/reactor_vent.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-ring-control",
+      "role": "Unique card illustration (ring_control)",
+      "path": "assets/art/cards/ring_control.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-scrap-buckler",
+      "role": "Unique card illustration (scrap_buckler)",
+      "path": "assets/art/cards/scrap_buckler.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-scrap-toss",
+      "role": "Unique card illustration (scrap_toss)",
+      "path": "assets/art/cards/scrap_toss.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-shadow-feint",
+      "role": "Unique card illustration (shadow_feint)",
+      "path": "assets/art/cards/shadow_feint.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-shadow-step",
+      "role": "Unique card illustration (shadow_step)",
+      "path": "assets/art/cards/shadow_step.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-shimmer-burst",
+      "role": "Unique card illustration (shimmer_burst)",
+      "path": "assets/art/cards/shimmer_burst.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-singularity-cannon",
+      "role": "Unique card illustration (singularity_cannon)",
+      "path": "assets/art/cards/singularity_cannon.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-smoke-screen",
+      "role": "Unique card illustration (smoke_screen)",
+      "path": "assets/art/cards/smoke_screen.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-smuggler-cache",
+      "role": "Unique card illustration (smuggler_cache)",
+      "path": "assets/art/cards/smuggler_cache.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-spark-bolt",
+      "role": "Unique card illustration (spark_bolt)",
+      "path": "assets/art/cards/spark_bolt.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-static-recoil",
+      "role": "Unique card illustration (static_recoil)",
+      "path": "assets/art/cards/static_recoil.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-stitched-medkit",
+      "role": "Unique card illustration (stitched_medkit)",
+      "path": "assets/art/cards/stitched_medkit.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-street-jab",
+      "role": "Unique card illustration (street_jab)",
+      "path": "assets/art/cards/street_jab.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-sucker-punch",
+      "role": "Unique card illustration (sucker_punch)",
+      "path": "assets/art/cards/sucker_punch.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-surge-cell",
+      "role": "Unique card illustration (surge_cell)",
+      "path": "assets/art/cards/surge_cell.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-throat-seeker",
+      "role": "Unique card illustration (throat_seeker)",
+      "path": "assets/art/cards/throat_seeker.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-toxin-surge",
+      "role": "Unique card illustration (toxin_surge)",
+      "path": "assets/art/cards/toxin_surge.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-unstable-core",
+      "role": "Unique card illustration (unstable_core)",
+      "path": "assets/art/cards/unstable_core.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-vendetta-lariat",
+      "role": "Unique card illustration (vendetta_lariat)",
+      "path": "assets/art/cards/vendetta_lariat.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-venomed-twin-cut",
+      "role": "Unique card illustration (venomed_twin_cut)",
+      "path": "assets/art/cards/venomed_twin_cut.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-volatile-flask",
+      "role": "Unique card illustration (volatile_flask)",
+      "path": "assets/art/cards/volatile_flask.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "card-art-volt-uppercut",
+      "role": "Unique card illustration (volt_uppercut)",
+      "path": "assets/art/cards/volt_uppercut.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly card illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired painterly card illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "signature-art-arcane-volley",
+      "role": "Hero Signature illustration (arcane_volley)",
+      "path": "assets/art/signatures/arcane_volley.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly Hero Signature illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired Hero Signature illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "signature-art-flicker-cut",
+      "role": "Hero Signature illustration (flicker_cut)",
+      "path": "assets/art/signatures/flicker_cut.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly Hero Signature illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired Hero Signature illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "signature-art-grudge-hook",
+      "role": "Hero Signature illustration (grudge_hook)",
+      "path": "assets/art/signatures/grudge_hook.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly Hero Signature illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired Hero Signature illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
+      }
+    },
+    {
+      "id": "signature-art-piston-jab",
+      "role": "Hero Signature illustration (piston_jab)",
+      "path": "assets/art/signatures/piston_jab.png",
+      "status": "approved",
+      "technical": {
+        "dimensions": "512x288",
+        "alpha": false,
+        "anchor": "center",
+        "frames": 1,
+        "filtering": "linear"
+      },
+      "visual_locks": [
+        "palette",
+        "silhouette",
+        "light-direction",
+        "edge-treatment"
+      ],
+      "source": {
+        "kind": "ai-generated",
+        "url_or_tool": "Antigravity image-generator subagent",
+        "creator": "project-team",
+        "created_at": "2026-12-03",
+        "license": "project-owned-generated",
+        "attribution": "Pre-generated 16:9 painterly Hero Signature illustration; declare under pre-generated AI art if shipping on Steam",
+        "prompt_or_source_record": "16:9 Arcane-inspired Hero Signature illustration normalized to 512x288 per assets/art/art-direction-brief.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "user-approved-4-card-sample"
       }
     }
   ]

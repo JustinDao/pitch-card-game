@@ -235,6 +235,12 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 		if card.overclock_stacks > 0 and card.def.overclock_draw_on_play > 0:
 			var oc_drawn: int = _draw_cards(player_idx, card.def.overclock_draw_on_play)
 			_log("%s Overclock bonus: drew %d card(s)." % [card.def.display_name, oc_drawn])
+		if card.overclock_stacks > 0 and card.def.overclock_shield_on_play > 0:
+			var oc_sh: int = card.def.overclock_shield_on_play
+			p.shield += oc_sh
+			_log("%s Overclock bonus: gained Shield %d (Total Shield: %d)." % [
+				card.def.display_name, oc_sh, p.shield
+			])
 		_move_to_scrap_or_exile(p, p.limbo, card)
 		_event_seq += 1
 		last_event = {
@@ -266,6 +272,11 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 
 	if from_chamber and card.def.chambered_draw > 0:
 		_draw_cards(player_idx, card.def.chambered_draw)
+	if from_chamber and card.def.chambered_shield > 0:
+		p.shield += card.def.chambered_shield
+		_log("%s Chambered bonus: gained Shield %d (Total Shield: %d)." % [
+			card.def.display_name, card.def.chambered_shield, p.shield
+		])
 
 	p.attacks_played_this_turn += 1
 	var ignore_shield: bool = sync_active and card.def.sync_unpreventable
@@ -427,6 +438,16 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 			_draw_cards(defender_idx, chamber_counter_card.def.chamber_counter_draw)
 			_log("Chamber Counter! %s draws %d card." % [
 				def_p.hero.display_name, chamber_counter_card.def.chamber_counter_draw
+			])
+		if chamber_counter_card.def.chamber_counter_flush_chamber and atk_p.chamber != null:
+			var fc_cc: CardInstance = atk_p.chamber
+			atk_p.chamber = null
+			fc_cc.zone = DuelTypes.Zone.DECK
+			atk_p.deck.append(fc_cc)
+			atk_p.known_bottom_uids.append(fc_cc.uid)
+			_record_public_bottom_batch(atk_p, [fc_cc], false, "T%d Counter Flush" % turn_number)
+			_log("Counter! %s flushed %s's Chamber!" % [
+				chamber_counter_card.def.display_name, atk_p.hero.display_name
 			])
 		if _check_victory():
 			_event_seq += 1
@@ -592,10 +613,44 @@ func submit_channel_order(player_idx: int, ordered_uids: Array[int]) -> bool:
 	return true
 
 
+func can_chamber_card(player_idx: int, card_uid: int) -> bool:
+	if player_idx < 0 or player_idx >= players.size():
+		return false
+	var c: CardInstance = players[player_idx].find_in_hand(card_uid)
+	return c != null and not c.def.is_ephemeral
+
+
+func reorder_hand_card(player_idx: int, card_uid: int, target_index: int) -> bool:
+	if player_idx < 0 or player_idx >= players.size():
+		return false
+	var p: PlayerState = players[player_idx]
+	var cur_idx: int = -1
+	for i: int in range(p.hand.size()):
+		if p.hand[i].uid == card_uid:
+			cur_idx = i
+			break
+	if cur_idx < 0:
+		return false
+	var clamped_target: int = clampi(target_index, 0, p.hand.size() - 1)
+	if cur_idx == clamped_target:
+		return true
+	var moving: CardInstance = p.hand[cur_idx]
+	p.hand.remove_at(cur_idx)
+	p.hand.insert(clamped_target, moving)
+	return true
+
+
 func submit_chamber_step(player_idx: int, flush_existing: bool, new_chamber_uid: int) -> bool:
 	if phase != DuelTypes.TurnPhase.END_CHAMBER or active_player != player_idx or winner != -1:
 		return false
 	var p: PlayerState = players[player_idx]
+
+	# Pre-validate target card before mutating existing Chamber (ephemeral tokens like Surge Cell cannot be Chambered)
+	if new_chamber_uid >= 0:
+		if p.chamber != null and not flush_existing:
+			return false
+		if not can_chamber_card(player_idx, new_chamber_uid):
+			return false
 
 	if flush_existing and p.chamber != null:
 		var flushed: CardInstance = p.chamber
@@ -722,7 +777,12 @@ func _remove_uid_from_tracking(p: PlayerState, uid: int) -> void:
 
 
 func _enter_chamber_or_finish_turn(p: PlayerState) -> void:
-	if p.chamber == null and p.hand.is_empty():
+	var has_chamberable_in_hand: bool = false
+	for c: CardInstance in p.hand:
+		if not c.def.is_ephemeral:
+			has_chamberable_in_hand = true
+			break
+	if p.chamber == null and not has_chamberable_in_hand:
 		_finish_turn_and_advance()
 	else:
 		phase = DuelTypes.TurnPhase.END_CHAMBER
@@ -878,6 +938,9 @@ func _resolve_ops(card: CardInstance, owner_idx: int, timing: String) -> void:
 					enemy_p.shield = 0
 					_log("%s stripped %d Shield from %s!" % [card.def.display_name, stripped, enemy_p.hero.display_name])
 			"bonus_damage":
+				var max_hp_cond: int = int(op_dict.get("max_enemy_hp", 0))
+				if max_hp_cond > 0 and enemy_p.hp > max_hp_cond:
+					continue
 				var amt: int = int(op_dict.get("amount", 0))
 				var dealt: int = _deal_damage_to_hero(enemy_idx, amt, false)
 				_log("On-Hit! %s deals %d bonus damage." % [card.def.display_name, dealt])

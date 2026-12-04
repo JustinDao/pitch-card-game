@@ -85,6 +85,44 @@ func test_art_assets_shaders_and_game_feel() -> bool:
 			"hero_portrait_512x512_%s" % String(h.id)
 		)
 
+	# 1b. Verify ALL 57 unique card illustrations + 4 Hero Signature illustrations (512x288) & DuelIcon BBCode/textures
+	var all_check_cards: Array[CardDef] = CardCatalog.get_all_deck_cards()
+	all_check_cards.append(CardCatalog.get_card_def(&"surge_cell"))
+	check(all_check_cards.size() == 57, "catalog_has_57_unique_cards", "got %d" % all_check_cards.size())
+	for cdef: CardDef in all_check_cards:
+		var c_tex: Texture2D = CardWidget.get_card_art_texture(cdef.art_path)
+		check(
+			c_tex != null and c_tex.get_width() == 512 and c_tex.get_height() == 288,
+			"card_art_512x288_%s" % String(cdef.id)
+		)
+	for h_sig: HeroDef in CardCatalog.get_all_heroes():
+		var s_tex: Texture2D = CardWidget.get_card_art_texture(h_sig.signature_art_path)
+		check(
+			s_tex != null and s_tex.get_width() == 512 and s_tex.get_height() == 288,
+			"signature_art_512x288_%s" % String(h_sig.signature_id)
+		)
+	for st_i: int in [
+		int(DuelTypes.Style.COMMON),
+		int(DuelTypes.Style.HEX),
+		int(DuelTypes.Style.BRAWL),
+		int(DuelTypes.Style.SHADOW),
+		int(DuelTypes.Style.CHEM),
+	]:
+		var st_tex: ImageTexture = DuelIcon.get_style_texture(st_i as DuelTypes.Style, 16)
+		check(st_tex != null and st_tex.get_width() == 16, "duel_icon_style_tex_%d" % st_i)
+	var bb_sample: String = DuelIcon.format_syndicate_bbcode("Sync [Hex]: +1 Power. On-Hit: Gain +1 Chem Charge. Overclock: +2 Power.", 13)
+	check(
+		bb_sample.contains("style_hex.png")
+		and bb_sample.contains("style_chem.png")
+		and bb_sample.contains("[color=#fdba74]On-Hit:[/color]")
+		and bb_sample.contains("[color=#fcd34d]Overclock:[/color]"),
+		"inline_syndicate_bbcode_injects_icons_and_keyword_tints"
+	)
+
+	var gb_rems: Array[Dictionary] = DuelIcon.get_card_keyword_reminders(CardCatalog.get_card_def(&"guard_breaker"))
+	var is_rems: Array[Dictionary] = DuelIcon.get_card_keyword_reminders(CardCatalog.get_card_def(&"iron_stance"))
+	check(gb_rems.size() == 3 and is_rems.size() == 2, "keyword_reminders_match_card_keywords", "gb=%d is=%d" % [gb_rems.size(), is_rems.size()])
+
 	# 2. Force-compile every .gdshader via get_shader_uniform_list() (godot-shaders Pattern 4)
 	var shader_paths: Array[String] = [
 		"res://assets/shaders/overclock_foil.gdshader",
@@ -270,6 +308,36 @@ func test_overclock_sync_chamber_undo_and_concede() -> bool:
 	check(eng_coin_p.players[0].hand.size() == 5, "going_second_opens_with_4_cards_plus_surge_cell")
 	var p0_coin: CardInstance = eng_coin_p.players[0].hand[4]
 	check(p0_coin.def.is_ephemeral and p0_coin.def.id == &"surge_cell", "fifth_card_is_ephemeral_surge_cell")
+	check(not eng_coin_p.can_chamber_card(0, p0_coin.uid), "cannot_chamber_surge_cell_query")
+
+	# Verify Surge Cell cannot be Chambered during END_CHAMBER, and Chambered cards cannot be Channeled
+	var eng_ch_rules := DuelEngine.new()
+	eng_ch_rules.start_match(&"sera", &"kade", 405, 1) # Player 0 has Surge Cell at hand[4]
+	eng_ch_rules.begin_end_phase(1) # P1 ends turn 1
+	if eng_ch_rules.phase == DuelTypes.TurnPhase.END_CHAMBER:
+		var real_c: CardInstance = eng_ch_rules.players[1].hand[0]
+		check(eng_ch_rules.submit_chamber_step(1, false, real_c.uid), "p1_chambers_real_card")
+	# Now it is Player 0's Turn 2 (holding Surge Cell) -> end Main Phase and attempt to Chamber Surge Cell!
+	var p0_surge: CardInstance = null
+	for hc: CardInstance in eng_ch_rules.players[0].hand:
+		if hc.def.is_ephemeral:
+			p0_surge = hc
+			break
+	eng_ch_rules.begin_end_phase(0)
+	check(
+		p0_surge != null and not eng_ch_rules.submit_chamber_step(0, false, p0_surge.uid),
+		"submit_chamber_step_rejects_surge_cell"
+	)
+	var p0_real: CardInstance = eng_ch_rules.players[0].hand[0]
+	check(eng_ch_rules.submit_chamber_step(0, false, p0_real.uid), "p0_chambers_non_ephemeral_card")
+	# Advance back to Player 1's turn where real_c is sitting in Chamber -> verify Channeling from Chamber is forbidden!
+	var ch_card_p1: CardInstance = eng_ch_rules.players[1].chamber
+	check(
+		ch_card_p1 != null
+		and not eng_ch_rules.can_channel_card(1, ch_card_p1.uid)
+		and not eng_ch_rules.channel_card(1, ch_card_p1.uid),
+		"cannot_channel_from_chamber"
+	)
 
 	# Have Player 1 attack so Player 0 guards with Surge Cell -> vanishes to EXILED!
 	var atk_test := CardInstance.new(990, CardCatalog.get_card_def(&"quickdraw_lunge"), 1)
@@ -361,12 +429,12 @@ func test_rival_channel_sections_and_new_heroes() -> bool:
 		"public_section_sorts_cards_alphabetically_to_hide_exact_stack_order"
 	)
 
-	# On Vane's turn, Revenge boosts Bloodied Knuckles from 3 -> 5 Power and Grudge Hook from 3 -> 4 Power!
+	# On Vane's turn, Revenge boosts Bloodied Knuckles from 3 -> 4 Power and Grudge Hook from 3 -> 4 Power!
 	var knux := CardInstance.new(961, CardCatalog.get_card_def(&"bloodied_knuckles"), 1)
 	knux.zone = DuelTypes.Zone.HAND
 	p1.hand.append(knux)
 	check(eng.play_card(1, knux.uid), "vane_plays_bloodied_knuckles_with_revenge")
-	check(int(eng.combat_ctx["attack_power"]) == 5, "bloodied_knuckles_revenge_boosts_to_5_power")
+	check(int(eng.combat_ctx["attack_power"]) == 4, "bloodied_knuckles_revenge_boosts_to_4_power")
 	eng.submit_guard(0, [], false)
 
 	# Verify partial draw from a 2-card section keeps both card faces listed (only decrements slot_uids)
@@ -450,8 +518,12 @@ func _take_random_legal_action(eng: DuelEngine, r: RandomNumberGenerator) -> voi
 		DuelTypes.TurnPhase.END_CHAMBER:
 			var flush_ch: bool = (p.chamber != null and r.randf() < 0.3)
 			var new_uid: int = -1
-			if (p.chamber == null or flush_ch) and not p.hand.is_empty() and r.randf() < 0.7:
-				new_uid = p.hand[r.randi_range(0, p.hand.size() - 1)].uid
+			var chamberable: Array[CardInstance] = []
+			for hc: CardInstance in p.hand:
+				if eng.can_chamber_card(p_idx, hc.uid):
+					chamberable.append(hc)
+			if (p.chamber == null or flush_ch) and not chamberable.is_empty() and r.randf() < 0.7:
+				new_uid = chamberable[r.randi_range(0, chamberable.size() - 1)].uid
 			eng.submit_chamber_step(p_idx, flush_ch, new_uid)
 
 		DuelTypes.TurnPhase.MAIN:
@@ -582,12 +654,40 @@ func test_ui_layout_and_focus_multi_res() -> bool:
 		check(vp.gui_get_focus_owner() != null, "duel_board_has_focus_%dx%d" % [sz.x, sz.y])
 		check(_count_offscreen_controls(ui, screen_rect, sz) == 0, "all_controls_within_bounds_%dx%d" % [sz.x, sz.y])
 
-		# Verify Hand cards have top headroom inside HandScroll so hover scale never clips top border
+		# Verify Hand cards have top headroom inside HandScroll and support animated FLIP reordering
 		var hand_scroll := ui.find_child("HandScroll", true, false) as ScrollContainer
 		if hand_scroll != null and ui.hand_box.get_child_count() > 0:
 			var first_cw := ui.hand_box.get_child(0) as Control
 			var headroom_top: float = first_cw.get_global_rect().position.y - hand_scroll.get_global_rect().position.y
 			check(headroom_top >= 12.0, "hand_card_hover_top_headroom_%dx%d" % [sz.x, sz.y], "headroom=%.1f" % headroom_top)
+		if ui.engine.players[0].hand.size() >= 2:
+			var move_uid: int = ui.engine.players[0].hand[0].uid
+			var shift_uid: int = ui.engine.players[0].hand[1].uid
+			check(ui.reorder_hand_visual(move_uid, 1), "hand_reorder_visual_%dx%d" % [sz.x, sz.y])
+			var shifted_slot := ui.hand_box.get_child(0) as Control
+			var shifted_cw := shifted_slot.get_child(0) as CardWidget
+			check(
+				ui.engine.players[0].hand[1].uid == move_uid
+				and shifted_cw.card.uid == shift_uid
+				and absf(shifted_cw.position.x) > 50.0
+				and ui.engine.check_zone_invariants().is_empty(),
+				"hand_reorder_updates_order_and_animates_neighbor_%dx%d" % [sz.x, sz.y]
+			)
+
+		# Verify Hearthstone-style keyword reminder stack pops beside card and stays inside bounds
+		if ui.hand_box.get_child_count() > 0:
+			var tip_slot := ui.hand_box.get_child(0) as Control
+			if tip_slot != null and tip_slot.get_child_count() > 0:
+				var tip_cw := tip_slot.get_child(0) as CardWidget
+				if tip_cw != null and not DuelIcon.get_card_keyword_reminders(tip_cw.card.def).is_empty():
+					ui.show_keyword_reminders_for_widget(tip_cw)
+					await process_frame
+					check(
+						ui.keyword_tooltip_vbox.visible
+						and _count_offscreen_controls(ui, screen_rect, sz) == 0,
+						"keyword_tooltip_within_bounds_%dx%d" % [sz.x, sz.y]
+					)
+					ui._hide_keyword_reminders()
 
 		# Verify Combat Resolved Attack-vs-Guard Clash Spotlight renders cleanly within bounds
 		if not ui.engine.players[0].hand.is_empty():
@@ -613,7 +713,7 @@ func test_ui_layout_and_focus_multi_res() -> bool:
 		check(
 			ui.hover_preview_panel.visible
 			and ui.hover_preview_panel.size.y >= 240.0
-			and ui.hover_preview_panel.size.y <= 310.0,
+			and ui.hover_preview_panel.size.y <= 390.0,
 			"hover_preview_compact_height_%dx%d" % [sz.x, sz.y],
 			"size=%s" % str(ui.hover_preview_panel.size)
 		)
@@ -626,6 +726,14 @@ func test_ui_layout_and_focus_multi_res() -> bool:
 		ui.codex_btn.pressed.emit()
 		await process_frame
 		check(ui.codex_modal.visible and _count_offscreen_controls(ui, screen_rect, sz) == 0, "codex_modal_within_bounds_%dx%d" % [sz.x, sz.y])
+		if ui.codex_grid.get_child_count() > 1:
+			var ref_h: float = (ui.codex_grid.get_child(0) as Control).size.y
+			var height_mismatch: int = 0
+			for ci: int in range(1, ui.codex_grid.get_child_count()):
+				var ch_ctrl := ui.codex_grid.get_child(ci) as Control
+				if not is_equal_approx(ch_ctrl.size.y, ref_h):
+					height_mismatch += 1
+			check(height_mismatch == 0, "all_56_codex_cards_uniform_height_%dx%d" % [sz.x, sz.y], "mismatches=%d" % height_mismatch)
 		ui.codex_modal.visible = false
 
 		vp.free()

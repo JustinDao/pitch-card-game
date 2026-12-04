@@ -55,6 +55,9 @@ static func get_all_heroes() -> Array[HeroDef]:
 	for key: Variant in _heroes.keys():
 		var h: HeroDef = _heroes[key] as HeroDef
 		if h != null:
+			var sig_art: String = "res://assets/art/signatures/%s.png" % String(h.signature_id)
+			if ResourceLoader.exists(sig_art) or FileAccess.file_exists(sig_art):
+				h.signature_art_path = sig_art
 			list.append(h)
 	return list
 
@@ -98,6 +101,9 @@ static func _make_card(
 	c.guard = guard
 	c.charge = charge
 	c.rules_text = rules_text
+	var candidate_art: String = "res://assets/art/cards/%s.png" % String(id)
+	if ResourceLoader.exists(candidate_art) or FileAccess.file_exists(candidate_art):
+		c.art_path = candidate_art
 	_cards[id] = c
 	return c
 
@@ -121,7 +127,7 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"guard_breaker", "Guard Breaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		2, 7, 3, 1, "Sync [Hex]: Ignores Shield. On-Hit: Flush enemy Chamber."
+		2, 7, 3, 1, "Sync [Hex]: Ignores Shield.\nOn-Hit: Flush enemy Chamber."
 	)
 	c.sync_style = DuelTypes.Style.HEX
 	c.sync_unpreventable = true
@@ -129,14 +135,14 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"arc_capacitor", "Arc Capacitor", DuelTypes.Style.HEX, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Next Attack +2 Power. Overclock: +1 more (max +4)."
+		0, 0, 2, 2, "Next Attack +2 Power.\nOverclock: +1 more (max +4)."
 	)
 	c.overclock_buff_per_stack = 1
 	c.ops = [{"when": "on_play", "op": "buff_next_attack", "amount": 2, "add_overclock_buff": true}]
 
 	c = _make_card(
 		&"volt_uppercut", "Volt Uppercut", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
-		1, 4, 2, 2, "Overclock: +2 Power permanently."
+		1, 4, 2, 2, "Overclock: +2 Power."
 	)
 	c.overclock_power_per_stack = 2
 
@@ -149,7 +155,7 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"iron_stance", "Iron Stance", DuelTypes.Style.BRAWL, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 3. Chamber Counter: Deal 2 dmg to Attacker."
+		0, 0, 3, 1, "Gain Shield 3.\nCounter: Deal 2 dmg."
 	)
 	c.chamber_counter_damage = 2
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 3}]
@@ -163,10 +169,13 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"reactor_vent", "Reactor Vent", DuelTypes.Style.HEX, DuelTypes.CardType.TECHNIQUE,
-		1, 0, 2, 2, "Draw 2 cards. Overclock: Costs 0 instead."
+		0, 0, 2, 2, "Gain +1 Hex Charge & Shield 1.\nOverclock: +2 Shield."
 	)
-	c.overclock_zero_cost = true
-	c.ops = [{"when": "on_play", "op": "draw", "amount": 2}]
+	c.overclock_shield_on_play = 2
+	c.ops = [
+		{"when": "on_play", "op": "gain_charge", "style": DuelTypes.Style.HEX, "amount": 1},
+		{"when": "on_play", "op": "shield", "amount": 1},
+	]
 
 	c = _make_card(
 		&"concussive_hook", "Concussive Hook", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
@@ -182,7 +191,7 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"overdrive_meteor", "Overdrive Meteor", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
-		2, 5, 2, 2, "Overclock: +3 Power permanently."
+		2, 5, 2, 2, "Overclock: +3 Power."
 	)
 	c.overclock_power_per_stack = 3
 
@@ -199,47 +208,47 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"nerve_strike", "Nerve Strike", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		1, 3, 3, 1, "On-Hit: Enemy discards 1 random card next Main Phase."
+		1, 3, 3, 1, "On-Hit: Enemy discards 1 random card next turn."
 	)
 	c.ops = [{"when": "on_hit", "op": "queue_enemy_discard", "amount": 1}]
 
 	c = _make_card(
 		&"mirage_riposte", "Mirage Riposte", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 2. Chamber Counter: Deal 1 dmg & draw 1."
+		0, 0, 3, 1, "Gain Shield 3.\nCounter: +1 Guard, 2 dmg."
 	)
-	c.chamber_counter_damage = 1
-	c.chamber_counter_draw = 1
-	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
+	c.chamber_counter_extra_guard = 1
+	c.chamber_counter_damage = 2
+	c.ops = [{"when": "on_play", "op": "shield", "amount": 3}]
 
 	c = _make_card(
 		&"chem_injector", "Chem-Injector", DuelTypes.Style.CHEM, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Gain +1 Chem Charge. Overclock: Next Attack +2 Power."
+		0, 0, 2, 2, "Gain +1 Chem Charge.\nOverclock: Next Attack +2 Power."
 	)
 	c.overclock_next_attack_bonus = 2
 	c.ops = [{"when": "on_play", "op": "gain_charge", "style": DuelTypes.Style.CHEM, "amount": 1, "apply_overclock_attack_bonus": true}]
 
 	c = _make_card(
 		&"venomed_twin_cut", "Venomed Twin-Cut", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		1, 3, 2, 2, "On-Hit: Deal 1 bonus Chem dmg. Overclock: +2 Power."
+		1, 3, 2, 2, "On-Hit: 1 bonus Chem dmg.\nOverclock: +2 Power."
 	)
 	c.overclock_power_per_stack = 2
 	c.ops = [{"when": "on_hit", "op": "bonus_damage", "amount": 1}]
 
 	c = _make_card(
 		&"shadow_step", "Shadow Step", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		0, 3, 2, 2, "Chambered: Draw 1 card when played."
+		0, 3, 2, 2, "Chambered: Gain Shield 2."
 	)
-	c.chambered_draw = 1
+	c.chambered_shield = 2
 
 	c = _make_card(
 		&"throat_seeker", "Throat Seeker", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		2, 7, 3, 1, "On-Hit: Scrap face-down card in enemy Chamber."
+		2, 6, 3, 1, "On-Hit: Deal 2 bonus dmg if enemy <= 12 HP."
 	)
-	c.ops = [{"when": "on_hit", "op": "scrap_enemy_chamber"}]
+	c.ops = [{"when": "on_hit", "op": "bonus_damage", "amount": 2, "max_enemy_hp": 12}]
 
 	c = _make_card(
 		&"smoke_screen", "Smoke Screen", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 2, "Gain Shield 2. Chamber Counter: +1 Guard."
+		0, 0, 3, 2, "Gain Shield 2.\nCounter: +1 Guard."
 	)
 	c.chamber_counter_extra_guard = 1
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
@@ -259,7 +268,7 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"neural_tap", "Neural Tap", DuelTypes.Style.CHEM, DuelTypes.CardType.TECHNIQUE,
-		1, 0, 2, 2, "Draw 2 cards."
+		2, 0, 2, 2, "Draw 2 cards."
 	)
 	c.ops = [{"when": "on_play", "op": "draw", "amount": 2}]
 
@@ -281,23 +290,21 @@ static func _register_lyra_cards() -> void:
 
 	c = _make_card(
 		&"volatile_flask", "Volatile Flask", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		1, 4, 2, 2, "Overclock: +2 Power permanently."
+		1, 4, 2, 2, "Overclock: +2 Power."
 	)
 	c.overclock_power_per_stack = 2
 
 	c = _make_card(
 		&"catalyst_surge", "Catalyst Surge", DuelTypes.Style.CHEM, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Gain +1 Chem Charge. Overclock: Draw 1 card when played."
+		0, 0, 2, 2, "Gain +1 Chem Charge.\nOverclock: Draw 1 card."
 	)
 	c.overclock_draw_on_play = 1
 	c.ops = [{"when": "on_play", "op": "gain_charge", "style": DuelTypes.Style.CHEM, "amount": 1}]
 
 	c = _make_card(
-		&"aether_lance", "Aether Lance", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
-		2, 4, 3, 1, "Sync [Chem]: +1 Power. On-Hit: Draw 1 card."
+		&"aether_siphon", "Aether Siphon", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
+		2, 4, 3, 1, "On-Hit: Draw 1 card."
 	)
-	c.sync_style = DuelTypes.Style.CHEM
-	c.sync_bonus_power = 1
 	c.ops = [{"when": "on_hit", "op": "draw", "amount": 1}]
 
 	c = _make_card(
@@ -319,34 +326,38 @@ static func _register_lyra_cards() -> void:
 
 	c = _make_card(
 		&"coil_overcharge", "Coil Overcharge", DuelTypes.Style.HEX, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Next Attack +2 Power. Overclock: +1 more (max +4)."
+		0, 0, 2, 2, "Gain +1 Hex Charge.\nOverclock: Gain Shield 2."
 	)
-	c.overclock_buff_per_stack = 1
-	c.ops = [{"when": "on_play", "op": "buff_next_attack", "amount": 2, "add_overclock_buff": true}]
+	c.overclock_shield_on_play = 2
+	c.ops = [{"when": "on_play", "op": "gain_charge", "style": DuelTypes.Style.HEX, "amount": 1}]
 
 	c = _make_card(
 		&"shimmer_burst", "Shimmer Burst", DuelTypes.Style.CHEM, DuelTypes.CardType.TECHNIQUE,
-		1, 0, 2, 2, "Draw 2 cards."
+		0, 0, 2, 2, "Restore 2 HP & Next Attack +2 Power.\nOverclock: +1 Power."
 	)
-	c.ops = [{"when": "on_play", "op": "draw", "amount": 2}]
+	c.overclock_buff_per_stack = 1
+	c.ops = [
+		{"when": "on_play", "op": "heal", "amount": 2},
+		{"when": "on_play", "op": "buff_next_attack", "amount": 2, "add_overclock_buff": true},
+	]
 
 	c = _make_card(
 		&"static_recoil", "Static Recoil", DuelTypes.Style.HEX, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 2. Chamber Counter: Deal 2 dmg to Attacker."
+		0, 0, 3, 1, "Gain Shield 2.\nCounter: Deal 2 dmg."
 	)
 	c.chamber_counter_damage = 2
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
 
 	c = _make_card(
 		&"plasma_barrage", "Plasma Barrage", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
-		2, 5, 2, 2, "Spell-Weave: +2 Power if Technique played. Overclock: +2 Power."
+		2, 6, 2, 2, "Spell-Weave: +2 Power.\nOverclock: +2 Power."
 	)
 	c.bonus_power_if_technique_played = 2
 	c.overclock_power_per_stack = 2
 
 	c = _make_card(
 		&"neuro_solvent", "Neuro-Solvent", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		2, 5, 2, 2, "On-Hit: Enemy Signature costs +1 next turn. Overclock: +2 Power."
+		2, 5, 2, 2, "On-Hit: Enemy Signature costs +1.\nOverclock: +2 Power."
 	)
 	c.overclock_power_per_stack = 2
 	c.ops = [{"when": "on_hit", "op": "tax_enemy_signature", "amount": 1}]
@@ -370,9 +381,9 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"bloodied_knuckles", "Bloodied Knuckles", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		0, 3, 3, 1, "Revenge: +2 Power if you took HP damage last turn."
+		0, 3, 3, 1, "Revenge: +1 Power if hurt last turn."
 	)
-	c.bonus_power_if_damaged_last_turn = 2
+	c.bonus_power_if_damaged_last_turn = 1
 
 	c = _make_card(
 		&"pit_clinch", "Pit Clinch", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
@@ -388,47 +399,52 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"counter_grapple", "Counter-Grapple", DuelTypes.Style.BRAWL, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 3. Chamber Counter: Deal 2 dmg to Attacker."
+		0, 0, 3, 1, "Gain Shield 2.\nCounter: Flush enemy Chamber & 1 dmg."
 	)
-	c.chamber_counter_damage = 2
-	c.ops = [{"when": "on_play", "op": "shield", "amount": 3}]
+	c.chamber_counter_flush_chamber = true
+	c.chamber_counter_damage = 1
+	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
 
 	c = _make_card(
 		&"adrenaline_spike", "Adrenaline Spike", DuelTypes.Style.BRAWL, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Next Attack +2 Power. Overclock: +1 more (max +4)."
+		0, 0, 2, 2, "Next Attack +2 Power.\nOverclock: +1 more (max +4)."
 	)
 	c.overclock_buff_per_stack = 1
 	c.ops = [{"when": "on_play", "op": "buff_next_attack", "amount": 2, "add_overclock_buff": true}]
 
 	c = _make_card(
 		&"shadow_feint", "Shadow Feint", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Gain Shield 2. Chamber Counter: Draw 1 card."
+		0, 0, 2, 2, "Gain Shield 2.\nCounter: +1 Guard, 1 dmg."
 	)
-	c.chamber_counter_draw = 1
+	c.chamber_counter_extra_guard = 1
+	c.chamber_counter_damage = 1
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
 
 	c = _make_card(
 		&"jawbreaker", "Jawbreaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		1, 4, 2, 2, "Overclock: +2 Power permanently."
+		1, 4, 2, 2, "Overclock: +2 Power."
 	)
 	c.overclock_power_per_stack = 2
 
 	c = _make_card(
 		&"ambush_garrote", "Ambush Garrote", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		2, 5, 2, 2, "Chambered: Costs 1 less Charge. Overclock: +2 Power."
+		2, 5, 2, 2, "Chambered: -1 Cost.\nOverclock: +2 Power."
 	)
 	c.chambered_cost_reduction = 1
 	c.overclock_power_per_stack = 2
 
 	c = _make_card(
 		&"ring_control", "Ring Control", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		1, 0, 2, 2, "Draw 2 cards."
+		0, 0, 2, 2, "Flush enemy Chamber & gain Shield 2."
 	)
-	c.ops = [{"when": "on_play", "op": "draw", "amount": 2}]
+	c.ops = [
+		{"when": "on_play", "op": "flush_enemy_chamber"},
+		{"when": "on_play", "op": "shield", "amount": 2},
+	]
 
 	c = _make_card(
 		&"vendetta_lariat", "Vendetta Lariat", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		2, 5, 2, 2, "Revenge: +2 Power if hurt last turn. Overclock: +2 Power."
+		2, 5, 2, 2, "Revenge: +2 Power.\nOverclock: +2 Power."
 	)
 	c.bonus_power_if_damaged_last_turn = 2
 	c.overclock_power_per_stack = 2
@@ -452,7 +468,7 @@ static func _register_common_cards() -> void:
 
 	c = _make_card(
 		&"emp_scrambler", "EMP Scrambler", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Strip enemy Shield & gain Shield 2. Overclock: Draw 1 card."
+		0, 0, 2, 2, "Strip enemy Shield & gain Shield 2.\nOverclock: Draw 1 card."
 	)
 	c.overclock_draw_on_play = 1
 	c.ops = [
@@ -462,21 +478,21 @@ static func _register_common_cards() -> void:
 
 	c = _make_card(
 		&"stitched_medkit", "Stitched Med-Kit", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Restore 3 HP (up to 20). Overclock: +1 HP restored per stack."
+		0, 0, 2, 2, "Restore 3 HP.\nOverclock: +1 HP per stack."
 	)
 	c.overclock_buff_per_stack = 1
 	c.ops = [{"when": "on_play", "op": "heal", "amount": 3, "add_overclock_buff": true}]
 
 	c = _make_card(
 		&"scrap_buckler", "Scrap Buckler", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 2. Chamber Counter: +1 Guard."
+		0, 0, 3, 1, "Gain Shield 2.\nCounter: +1 Guard."
 	)
 	c.chamber_counter_extra_guard = 1
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
 
 	c = _make_card(
 		&"smuggler_cache", "Smuggler's Cache", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		1, 0, 2, 2, "Draw 2 cards."
+		2, 0, 2, 2, "Draw 2 cards."
 	)
 	c.ops = [{"when": "on_play", "op": "draw", "amount": 2}]
 
@@ -494,7 +510,7 @@ static func _register_common_cards() -> void:
 
 	c = _make_card(
 		&"unstable_core", "Unstable Core", DuelTypes.Style.COMMON, DuelTypes.CardType.ATTACK,
-		2, 5, 2, 2, "Overclock: +2 Power permanently."
+		2, 5, 2, 2, "Overclock: +2 Power."
 	)
 	c.overclock_power_per_stack = 2
 
@@ -502,7 +518,7 @@ static func _register_common_cards() -> void:
 static func _register_tokens() -> void:
 	var coin := _make_card(
 		&"surge_cell", "Surge Cell", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Ephemeral: Channel for +1 Common Charge (no Sync) or Guard 3, then vanishes."
+		0, 0, 3, 1, "Ephemeral: +1 Common Charge, then vanishes. Cannot Chamber."
 	)
 	coin.is_ephemeral = true
 	coin.ops = [{"when": "on_play", "op": "gain_self_charge"}]
@@ -584,7 +600,7 @@ static func _register_heroes() -> void:
 		&"spark_bolt",
 		&"volatile_flask",
 		&"catalyst_surge",
-		&"aether_lance",
+		&"aether_siphon",
 		&"prism_barrier",
 		&"acid_arc",
 		&"coil_overcharge",
@@ -624,3 +640,9 @@ static func _register_heroes() -> void:
 		&"kingmaker_blow",
 	]
 	_heroes[vane.id] = vane
+	for hkey: Variant in _heroes.keys():
+		var hd: HeroDef = _heroes[hkey] as HeroDef
+		if hd != null:
+			var sig_art_path: String = "res://assets/art/signatures/%s.png" % String(hd.signature_id)
+			if ResourceLoader.exists(sig_art_path) or FileAccess.file_exists(sig_art_path):
+				hd.signature_art_path = sig_art_path

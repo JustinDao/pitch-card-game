@@ -271,6 +271,8 @@ static func _build_play_plan(
 			raw_value += 100.0
 		if from_chamber and card.def.chambered_draw > 0:
 			raw_value += float(card.def.chambered_draw) * 2.6
+		if from_chamber and card.def.chambered_shield > 0:
+			raw_value += float(card.def.chambered_shield) * 1.35
 		for op_dict: Dictionary in card.def.ops:
 			if String(op_dict.get("when", "")) == "on_hit":
 				raw_value += 1.6
@@ -283,6 +285,8 @@ static func _build_play_plan(
 					break
 		if card.overclock_stacks > 0 and card.def.overclock_draw_on_play > 0:
 			raw_value += float(card.def.overclock_draw_on_play) * 2.8
+		if card.overclock_stacks > 0 and card.def.overclock_shield_on_play > 0:
+			raw_value += float(card.def.overclock_shield_on_play) * 1.35
 		for op_dict: Dictionary in card.def.ops:
 			var op_name: String = String(op_dict.get("op", ""))
 			match op_name:

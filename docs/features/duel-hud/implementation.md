@@ -12,8 +12,9 @@ Built with responsive `Control` containers (`HBoxContainer`, `VBoxContainer`, `M
 |---|---|
 | `scenes/main.tscn` | Root Full-Rect `Control` mounting `DuelScreen` |
 | `src/ui/duel_theme.gd` | Dark *Arcane*-punk `Theme`, `StyleBoxFlat` builders, and high-contrast focus borders |
-| `src/ui/card_emblem.gd` | Procedural multi-layered vector art plate rendering Syndicate crests and 11 weapon/spell silhouettes |
-| `src/ui/card_widget.gd` | Reusable multi-use card widget with `CardEmblem`, Overclock holographic foil shader, and `create_tween()` hover/deal animations |
+| `src/ui/duel_icon.gd` | Crisp vector Syndicate Style crests (`Hex`, `Brawl`, `Shadow`, `Chem`, `Common`) and Card Type / Combat glyphs (`Attack`, `Technique`, `Chamber Counter`, `Guard`, `Signature`) plus cached `Button.icon` textures |
+| `src/ui/card_emblem.gd` | Procedural multi-layered vector art plate fallback rendering Syndicate crests and 11 weapon/spell silhouettes |
+| `src/ui/card_widget.gd` | Reusable multi-use card widget with widescreen `512×288` painterly art frame (`CardEmblem` fallback), `DuelIcon` Style/Type/Sync/Guard badges, Overclock holographic foil shader, and `create_tween()` hover/deal animations |
 | `src/ui/duel_screen.gd` | Event-driven board layout, Hero portraits, Combat Clash arena display, trauma screen shake, floating damage/shield/block popups, Rival Channel Sections, hover preview, hidden Combat Log, and Card Codex |
 | `assets/art/`, `assets/shaders/` | `512×512` Hero portraits + `asset-manifest.json` + `overclock_foil.gdshader`, `arena_backdrop.gdshader`, and `portrait_frame.gdshader` |
 
@@ -24,7 +25,7 @@ Built with responsive `Control` containers (`HBoxContainer`, `VBoxContainer`, `M
 
 ## Deviations from design
 
-- Card interaction uses 1-click `Play` / `Pitch +N` buttons (plus Left-Click / Right-Click) rather than drag-and-drop in M1 for snappy zero-misclick greybox playtesting.
+- Card actions use 1-click `Play` / `Chan +N` buttons (plus Left-Click / Right-Click), while **click + hold (`160ms` or `7px` drag)** on any hand card lifts and smoothly reorders your hand with FLIP neighbor slide tweens.
 
 ## History
 
