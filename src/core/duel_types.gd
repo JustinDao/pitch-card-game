@@ -17,6 +17,7 @@ enum Style {
 	BRAWL,
 	SHADOW,
 	CHEM,
+	NULL_STYLE,
 	WILD,
 }
 
@@ -53,6 +54,8 @@ static func style_name(style: Style) -> String:
 			return "Shadow"
 		Style.CHEM:
 			return "Chem"
+		Style.NULL_STYLE:
+			return "Null"
 		Style.WILD:
 			return "Wild"
 		_:
@@ -69,6 +72,8 @@ static func style_color(style: Style) -> Color:
 			return Color("#9d4edd") # Nightwire violet
 		Style.CHEM:
 			return Color("#2ec4b6") # Zaunite chem-teal
+		Style.NULL_STYLE:
+			return Color("#ef4444") # Signal-Crimson Null dampener
 		Style.WILD:
 			return Color("#ffbe0b") # Golden Surge Core
 		_:

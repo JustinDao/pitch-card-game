@@ -994,6 +994,10 @@ static func _eval_query_token(cdef: CardDef, tok: String) -> bool:
 						return cdef.rules_text.to_lower().contains("shield")
 					"draw":
 						return cdef.rules_text.to_lower().contains("draw")
+					"reclaim":
+						return cdef.rules_text.to_lower().contains("reclaim")
+					"mill":
+						return cdef.rules_text.to_lower().contains("scrap top")
 					_:
 						return cdef.rules_text.to_lower().contains(val)
 

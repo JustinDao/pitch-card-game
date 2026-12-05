@@ -10,6 +10,7 @@ enum Kind {
 	STYLE_BRAWL,
 	STYLE_SHADOW,
 	STYLE_CHEM,
+	STYLE_NULL,
 	STYLE_WILD,
 	TYPE_ATTACK,
 	TYPE_TECHNIQUE,
@@ -34,6 +35,8 @@ static func kind_for_style(style: DuelTypes.Style) -> Kind:
 			return Kind.STYLE_SHADOW
 		DuelTypes.Style.CHEM:
 			return Kind.STYLE_CHEM
+		DuelTypes.Style.NULL_STYLE:
+			return Kind.STYLE_NULL
 		DuelTypes.Style.WILD:
 			return Kind.STYLE_WILD
 		_:
@@ -100,6 +103,8 @@ static func style_icon_res_path(style: DuelTypes.Style) -> String:
 			return "res://assets/art/icons/style_shadow.png"
 		DuelTypes.Style.CHEM:
 			return "res://assets/art/icons/style_chem.png"
+		DuelTypes.Style.NULL_STYLE:
+			return "res://assets/art/icons/style_null.png"
 		_:
 			return "res://assets/art/icons/style_common.png"
 
@@ -149,6 +154,7 @@ static func format_syndicate_bbcode(raw_text: String, icon_px: int = 13, break_b
 		{"name": "Brawl", "style": DuelTypes.Style.BRAWL, "hex_col": "fb923c"},
 		{"name": "Shadow", "style": DuelTypes.Style.SHADOW, "hex_col": "c084fc"},
 		{"name": "Chem", "style": DuelTypes.Style.CHEM, "hex_col": "5eead4"},
+		{"name": "Null", "style": DuelTypes.Style.NULL_STYLE, "hex_col": "f87171"},
 		{"name": "Common", "style": DuelTypes.Style.COMMON, "hex_col": "cbd5e1"},
 	]
 	for sp: Dictionary in specs:
@@ -240,6 +246,12 @@ static func get_card_keyword_reminders(def: CardDef) -> Array[Dictionary]:
 			"title": "Flush",
 			"color": Color("#cbd5e1"),
 			"body": "Moves a Chambered card to the bottom of its Deck (no Overclock).",
+		})
+	if txt.contains("Reclaim"):
+		out.append({
+			"title": "Reclaim",
+			"color": Color("#fca5a5"),
+			"body": "Moves the top card of your Scrap back to the bottom of your Deck (no Overclock).",
 		})
 	if def.is_ephemeral:
 		out.append({
@@ -357,6 +369,14 @@ static func _build_glyph_primitives(p_kind: Kind, c: Vector2, r: float, col: Col
 				var a: float = float(i) * PI / 3.0
 				list.append({"t": "seg", "a": c + Vector2(cos(a), sin(a)) * (r * 0.62), "b": c + Vector2(cos(a), sin(a)) * (r * 0.98), "w": 2.0, "col": hi})
 			list.append({"t": "disc", "c": c, "r": r * 0.22, "col": white})
+		Kind.STYLE_NULL:
+			var ring: Array[Vector2] = []
+			for i: int in range(8):
+				var a: float = float(i) * PI * 0.25 + PI * 0.125
+				ring.append(c + Vector2(cos(a), sin(a)) * (r * 0.86))
+			for i: int in range(8):
+				list.append({"t": "seg", "a": ring[i], "b": ring[(i + 1) % 8], "w": 2.0, "col": hi})
+			list.append({"t": "seg", "a": c + Vector2(-r * 0.56, r * 0.56), "b": c + Vector2(r * 0.56, -r * 0.56), "w": 2.2, "col": white})
 		Kind.TYPE_ATTACK:
 			list.append({"t": "seg", "a": c + Vector2(-r * 0.78, r * 0.78), "b": c + Vector2(r * 0.82, -r * 0.82), "w": 2.2, "col": hi})
 			list.append({"t": "seg", "a": c + Vector2(-r * 0.62, r * 0.12), "b": c + Vector2(-r * 0.12, r * 0.62), "w": 2.0, "col": white})
@@ -412,6 +432,10 @@ func _draw() -> void:
 	var white := Color(0.97, 0.99, 1.0, 0.96)
 
 	match kind:
+		Kind.STYLE_NULL:
+			draw_circle(c, r * 0.88, dark)
+			draw_arc(c, r * 0.88, 0.0, TAU, 24, hi, 1.8, true)
+			draw_line(c + Vector2(-r * 0.56, r * 0.56), c + Vector2(r * 0.56, -r * 0.56), white, 2.2, true)
 		Kind.STYLE_HEX:
 			var hex := PackedVector2Array()
 			for i: int in range(6):

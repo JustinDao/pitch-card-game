@@ -1489,6 +1489,7 @@ func _build_codex_modal() -> void:
 		{"st": int(DuelTypes.Style.BRAWL), "lbl": "Brawl"},
 		{"st": int(DuelTypes.Style.SHADOW), "lbl": "Shadow"},
 		{"st": int(DuelTypes.Style.CHEM), "lbl": "Chem"},
+		{"st": int(DuelTypes.Style.NULL_STYLE), "lbl": "Null"},
 	]:
 		var st_val: int = int(f_opt["st"])
 		var fb := Button.new()
@@ -2024,10 +2025,12 @@ func _show_signature_hover_preview() -> void:
 			if human.attacks_played_this_turn >= 1:
 				eff_pwr += 1
 		&"arcane_volley":
-			eff_pwr = mini(3, h.signature_power + human.cards_channeled_this_turn)
+			eff_pwr = mini(2, h.signature_power + human.cards_channeled_this_turn)
 		&"grudge_hook":
 			if human.took_hp_damage_since_last_turn:
 				eff_pwr += 1
+		&"static_verdict":
+			eff_pwr += human.signature_bonus_power
 	eff_pwr += human.next_attack_bonus_power
 
 	var title_txt: String = "%s  ·  Cost %d  ·  %d PWR" % [h.signature_name, eff_cost, eff_pwr]

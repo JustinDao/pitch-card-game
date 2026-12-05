@@ -183,8 +183,11 @@ static func _evaluate_on_hit_threat(engine: DuelEngine, defender_idx: int, atk_c
 	var def_p: PlayerState = engine.players[defender_idx]
 	if atk_card == null:
 		var atk_idx: int = int(engine.combat_ctx.get("attacker_idx", 1 - defender_idx))
-		if StringName(engine.combat_ctx.get("signature_id", &"")) == &"flicker_cut" and engine.players[atk_idx].hero.signature_flicker_peek:
+		var sig_id: StringName = StringName(engine.combat_ctx.get("signature_id", &""))
+		if sig_id == &"flicker_cut" and engine.players[atk_idx].hero.signature_flicker_peek:
 			return 1.15 # Worth blocking with spare 0-cost/Shield, NOT burning a +3 Overclock battery at 18 HP!
+		if sig_id == &"static_verdict" and engine.players[atk_idx].signature_bonus_power < 2:
+			return 2.0 # Letting Static Verdict ramp permanently into 3-4P is dangerous!
 		return 0.0
 
 	var threat: float = 0.0
@@ -209,6 +212,12 @@ static func _evaluate_on_hit_threat(engine: DuelEngine, defender_idx: int, atk_c
 				threat += 3.9
 			"tax_enemy_signature":
 				threat += 1.65
+			"mill_enemy_deck":
+				var m_amt: float = float(int(op_dict.get("amount", 1)))
+				threat += m_amt * (1.8 if def_p.deck.size() <= 10 else 1.15)
+			"strip_enemy_shield":
+				if def_p.shield > 0:
+					threat += float(def_p.shield) * 1.1
 			"shield":
 				threat += float(int(op_dict.get("amount", 1))) * 1.15
 			"buff_next_attack":
@@ -384,7 +393,10 @@ static func _simulate_turn_line(
 		for pc_chk: CardInstance in pool_candidates:
 			var fc: bool = (chamber_card == pc_chk)
 			var sy: bool = _sim_has_sync(pool_pips, channeled_styles, pc_chk.def.sync_style, pc_chk.get_base_cost())
-			if pc_chk.get_effective_cost(sy, fc) <= charge_left:
+			var chk_c: int = pc_chk.get_effective_cost(sy, fc)
+			if pc_chk.def.card_type == DuelTypes.CardType.ATTACK and atk_count == 0 and p.first_attack_tax_this_turn > 0:
+				chk_c += p.first_attack_tax_this_turn
+			if chk_c <= charge_left:
 				affordable_plays += 1
 		if not sig_used_sim and p.get_signature_cost() <= charge_left:
 			affordable_plays += 1
@@ -393,6 +405,8 @@ static func _simulate_turn_line(
 			var from_ch: bool = (chamber_card == c)
 			var is_sync_avail: bool = _sim_has_sync(pool_pips, channeled_styles, c.def.sync_style, c.get_base_cost())
 			var eff_cost: int = c.get_effective_cost(is_sync_avail, from_ch)
+			if c.def.card_type == DuelTypes.CardType.ATTACK and atk_count == 0 and p.first_attack_tax_this_turn > 0:
+				eff_cost += p.first_attack_tax_this_turn
 			if eff_cost > charge_left:
 				continue
 
@@ -576,10 +590,14 @@ static func _simulate_turn_line(
 					if atk_count >= 1:
 						spwr += 1
 				&"arcane_volley":
-					spwr = mini(3, p.hero.signature_power + chan_count) + (spwr - p.hero.signature_power)
+					spwr = mini(2, p.hero.signature_power + chan_count) + (spwr - p.hero.signature_power)
 				&"grudge_hook":
 					if p.took_hp_damage_since_last_turn:
 						spwr += 1
+				&"static_verdict":
+					spwr += p.signature_bonus_power
+					if p.signature_bonus_power < 2:
+						total_val += 1.4
 			var sdmg: int = maxi(0, spwr - opp_shield_sim)
 			opp_shield_sim = maxi(0, opp_shield_sim - spwr)
 			atk_count += 1
@@ -593,8 +611,10 @@ static func _simulate_turn_line(
 			total_val += float(eff_sdmg) * 1.22
 			if eff_sdmg == 4:
 				total_val += 0.50
-			if p.hero.signature_id == &"flicker_cut" and p.hero.signature_flicker_peek and eff_sdmg > 0:
-				total_val += 2.2
+			if p.hero.signature_id == &"flicker_cut" and eff_sdmg > 0:
+				next_atk_buff += 1
+				if p.hero.signature_flicker_peek:
+					total_val += 2.2
 
 	if actions.is_empty():
 		return {"score": -999.0, "first_action": {"kind": "end_turn"}}
@@ -678,6 +698,12 @@ static func _eval_sim_card_play(
 						priority += float(mini(missing, h_a)) * 1.35
 				"flush_enemy_chamber":
 					priority += 2.2 if opp_chamber_up else 0.0
+				"tax_enemy_attack":
+					priority += 2.35
+				"reclaim_scrap":
+					if not bool(op_dict.get("require_overclock", false)) or c.overclock_stacks > 0:
+						if not p.scrap.is_empty():
+							priority += 2.8 if p.deck.size() <= 10 else 1.5
 				"gain_self_charge":
 					priority += 2.2
 		if not from_ch and c.uid == reserve_uid:
@@ -713,6 +739,21 @@ static func _eval_sim_card_play(
 			priority += float(c.def.chambered_shield) * 1.15
 		if from_ch and c.def.chambered_draw > 0:
 			priority += float(c.def.chambered_draw) * 3.1
+		for aop: Dictionary in c.def.ops:
+			if String(aop.get("when", "")) != "on_play":
+				continue
+			if bool(aop.get("require_sync", false)) and not is_sync:
+				continue
+			match String(aop.get("op", "")):
+				"shield":
+					var sh_a: int = int(aop.get("amount", 0))
+					if bool(aop.get("add_overclock_shield", false)) and c.overclock_stacks > 0:
+						sh_a += c.overclock_stacks
+					priority += float(sh_a) * 1.15
+				"tax_enemy_attack":
+					priority += 2.2
+				"tax_enemy_signature":
+					priority += 1.4
 		priority += float(eff_cost) * 0.25
 		# Regular-player trap baiting: when opponent has a face-down Chamber and we have multiple attacks,
 		# slightly prefer leading with a smaller poke before our buffed/heavy finisher!
@@ -744,18 +785,26 @@ static func _eval_sim_signature(
 			if atk_count >= 1:
 				spwr += 1
 		&"arcane_volley":
-			spwr = mini(3, p.hero.signature_power + chan_count) + next_atk_buff
+			spwr = mini(2, p.hero.signature_power + chan_count) + next_atk_buff
 		&"grudge_hook":
 			if p.took_hp_damage_since_last_turn:
 				spwr += 1
+		&"static_verdict":
+			spwr += p.signature_bonus_power
 	var sdmg: int = maxi(0, spwr - opp_shield_sim)
 	var val: float = float(sdmg) * (0.25 if (opp_free_block_rem > 0 and sdmg <= opp_free_block_rem) else 1.22)
+	if p.hero.signature_id == &"static_verdict":
+		if p.signature_bonus_power < 2:
+			val += 1.4
 	if sdmg == 4 and opp_free_block_rem == 0:
 		val += 0.50
-	if p.hero.signature_id == &"flicker_cut" and p.hero.signature_flicker_peek:
+	if p.hero.signature_id == &"flicker_cut":
 		if sdmg > 0 and opp_free_block_rem == 0:
-			val += 2.2
-		else:
+			if _sim_has_playable_attack(remaining, chamber_card, charge_left):
+				val += 1.1
+			if p.hero.signature_flicker_peek:
+				val += 2.2
+		elif p.hero.signature_flicker_peek:
 			val -= 1.8
 	if p.hero.signature_id == &"piston_jab" and atk_count == 0 and _sim_has_playable_attack(remaining, chamber_card, charge_left):
 		val -= 2.0
@@ -784,6 +833,12 @@ static func _sim_on_hit_value(c: CardInstance, opp: PlayerState, opp_chamber_up:
 				v += 2.3
 			"tax_enemy_signature":
 				v += 1.0
+			"mill_enemy_deck":
+				var ma: float = float(int(op_dict.get("amount", 1)))
+				v += ma * (1.75 if opp.deck.size() <= 10 else 1.15)
+			"strip_enemy_shield":
+				if opp.shield > 0:
+					v += float(opp.shield) * 1.1
 			"shield":
 				v += float(int(op_dict.get("amount", 1))) * 0.95
 			"buff_next_attack":

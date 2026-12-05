@@ -252,7 +252,10 @@ func get_card_effective_cost(player_idx: int, card: CardInstance) -> int:
 	var p: PlayerState = players[player_idx]
 	var sync_ready: bool = p.has_sync_available(card.def.sync_style, card.get_base_cost())
 	var from_chamber: bool = (p.chamber == card)
-	return card.get_effective_cost(sync_ready, from_chamber)
+	var eff: int = card.get_effective_cost(sync_ready, from_chamber)
+	if card.def.card_type == DuelTypes.CardType.ATTACK and p.attacks_played_this_turn == 0 and p.first_attack_tax_this_turn > 0:
+		eff += p.first_attack_tax_this_turn
+	return eff
 
 
 func can_play_card(player_idx: int, card_uid: int) -> bool:
@@ -283,7 +286,7 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 
 	var base_cost: int = card.get_base_cost()
 	var sync_active: bool = p.has_sync_available(card.def.sync_style, base_cost)
-	var eff_cost: int = card.get_effective_cost(sync_active, from_chamber)
+	var eff_cost: int = get_card_effective_cost(player_idx, card)
 
 	var spent_matching_sync: bool = _spend_charge(p, eff_cost, card.def.sync_style)
 	if eff_cost > 0 and card.def.sync_style != DuelTypes.Style.COMMON:
@@ -412,15 +415,18 @@ func activate_signature(player_idx: int) -> bool:
 	turn_had_meaningful_action = true
 
 	var atk_power: int = p.hero.signature_power
+	var opp_sig: PlayerState = players[1 - player_idx]
 	match p.hero.signature_id:
 		&"piston_jab":
 			if p.attacks_played_this_turn >= 1:
 				atk_power += 1
 		&"arcane_volley":
-			atk_power = mini(3, p.hero.signature_power + p.cards_channeled_this_turn)
+			atk_power = mini(2, p.hero.signature_power + p.cards_channeled_this_turn)
 		&"grudge_hook":
 			if p.took_hp_damage_since_last_turn:
 				atk_power += 1
+		&"static_verdict":
+			atk_power += p.signature_bonus_power
 	if p.next_attack_bonus_power > 0:
 		atk_power += p.next_attack_bonus_power
 		p.next_attack_bonus_power = 0
@@ -607,9 +613,15 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 				atk_p.actions_remaining += 1
 				_log("%s On-Hit: +1 Action!" % atk_card.def.display_name)
 			_resolve_ops(atk_card, atk_idx, "on_hit")
-		elif StringName(combat_ctx.get("signature_id", &"")) == &"flicker_cut" and atk_p.hero.signature_flicker_peek:
-			if not atk_p.deck.is_empty():
+		elif StringName(combat_ctx.get("signature_id", &"")) == &"flicker_cut":
+			atk_p.next_attack_bonus_power += 1
+			_log("Flicker Cut On-Hit! Next Attack this turn gets +1 Power.")
+			if atk_p.hero.signature_flicker_peek and not atk_p.deck.is_empty():
 				needs_flicker_peek = true
+		elif StringName(combat_ctx.get("signature_id", &"")) == &"static_verdict":
+			if atk_p.signature_bonus_power < 2:
+				atk_p.signature_bonus_power += 1
+				_log("Static Verdict On-Hit! Permanently +1 Power (+%d total)." % atk_p.signature_bonus_power)
 
 	_cleanup_combat_limbo(atk_p, def_p)
 	if _check_victory():
@@ -935,6 +947,8 @@ func _finish_turn_and_advance() -> void:
 	next_p.pending_next_attack_bonus_power = 0
 	next_p.signature_tax_this_turn = next_p.pending_signature_tax
 	next_p.pending_signature_tax = 0
+	next_p.first_attack_tax_this_turn = next_p.pending_first_attack_tax
+	next_p.pending_first_attack_tax = 0
 
 	if next_p.pending_random_discards > 0:
 		var count: int = next_p.pending_random_discards
@@ -997,7 +1011,15 @@ func _resolve_ops(card: CardInstance, owner_idx: int, timing: String) -> void:
 		var op_name: String = String(op_dict.get("op", ""))
 		match op_name:
 			"shield":
+				if bool(op_dict.get("require_sync", false)):
+					var need_s: DuelTypes.Style = card.def.sync_style
+					if not owner_p.channeled_styles_this_turn.has(need_s) and owner_p.count_style_charge(need_s) == 0:
+						continue
 				var amt: int = int(op_dict.get("amount", 0))
+				if bool(op_dict.get("revenge_bonus", false)) and owner_p.took_hp_damage_since_last_turn:
+					amt += int(op_dict.get("revenge_amount", 1))
+				if bool(op_dict.get("add_overclock_shield", false)) and card.overclock_stacks > 0:
+					amt += card.overclock_stacks * int(op_dict.get("overclock_shield_per_stack", 1))
 				owner_p.shield += amt
 				_log("%s gains Shield %d (Total Shield: %d)." % [
 					owner_p.hero.display_name, amt, owner_p.shield
@@ -1030,6 +1052,8 @@ func _resolve_ops(card: CardInstance, owner_idx: int, timing: String) -> void:
 					owner_p.next_attack_bonus_power += bonus
 					_log("%s Overclock bonus: +%d Power to next Attack!" % [card.def.display_name, bonus])
 			"heal":
+				if bool(op_dict.get("require_overclock", false)) and card.overclock_stacks <= 0:
+					continue
 				var amt: int = int(op_dict.get("amount", 0))
 				if bool(op_dict.get("add_overclock_buff", false)):
 					amt += card.overclock_stacks * card.def.overclock_buff_per_stack
@@ -1077,9 +1101,50 @@ func _resolve_ops(card: CardInstance, owner_idx: int, timing: String) -> void:
 						card.def.display_name, sc.def.display_name, enemy_p.hero.display_name
 					])
 			"tax_enemy_signature":
+				if bool(op_dict.get("require_sync", false)):
+					var need_st: DuelTypes.Style = card.def.sync_style
+					if not owner_p.channeled_styles_this_turn.has(need_st) and owner_p.count_style_charge(need_st) == 0:
+						continue
 				var amt: int = int(op_dict.get("amount", 1))
 				enemy_p.pending_signature_tax += amt
-				_log("On-Hit! %s's Signature costs +%d next turn." % [enemy_p.hero.display_name, amt])
+				_log("%s: %s's Signature costs +%d next turn." % [card.def.display_name, enemy_p.hero.display_name, amt])
+			"tax_enemy_attack":
+				if bool(op_dict.get("require_sync", false)):
+					var need_st2: DuelTypes.Style = card.def.sync_style
+					if not owner_p.channeled_styles_this_turn.has(need_st2) and owner_p.count_style_charge(need_st2) == 0:
+						continue
+				var amt_t: int = int(op_dict.get("amount", 1))
+				enemy_p.pending_first_attack_tax += amt_t
+				_log("%s: %s's first Attack next turn costs +%d Charge." % [card.def.display_name, enemy_p.hero.display_name, amt_t])
+			"reclaim_scrap":
+				if bool(op_dict.get("require_overclock", false)) and card.overclock_stacks <= 0:
+					continue
+				var amt_r: int = int(op_dict.get("amount", 1))
+				var reclaimed: int = 0
+				for _ri: int in range(amt_r):
+					if owner_p.scrap.is_empty():
+						break
+					var rc: CardInstance = owner_p.scrap.pop_back()
+					rc.zone = DuelTypes.Zone.DECK
+					owner_p.deck.append(rc)
+					owner_p.known_bottom_uids.append(rc.uid)
+					_record_public_bottom_batch(owner_p, [rc], false, "T%d Reclaimed" % turn_number)
+					reclaimed += 1
+				if reclaimed > 0:
+					_log("%s reclaimed %d card(s) from Scrap to bottom of Deck." % [owner_p.hero.display_name, reclaimed])
+			"mill_enemy_deck":
+				var amt_m: int = int(op_dict.get("amount", 1))
+				var milled: int = 0
+				for _mi: int in range(amt_m):
+					if enemy_p.deck.is_empty():
+						break
+					var mc: CardInstance = enemy_p.deck.pop_front()
+					_remove_uid_from_tracking(enemy_p, mc.uid)
+					mc.zone = DuelTypes.Zone.SCRAP
+					enemy_p.scrap.append(mc)
+					milled += 1
+				if milled > 0:
+					_log("On-Hit! %s scrapped top %d card(s) of %s's Deck." % [card.def.display_name, milled, enemy_p.hero.display_name])
 			"queue_enemy_discard":
 				var amt: int = int(op_dict.get("amount", 1))
 				enemy_p.pending_random_discards += amt

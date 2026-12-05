@@ -278,6 +278,7 @@ func _build_ui() -> void:
 		{"id": &"kade", "label": "Kade"},
 		{"id": &"lyra", "label": "Lyra"},
 		{"id": &"vane", "label": "Vane"},
+		{"id": &"vex", "label": "Vex"},
 	]:
 		var rid: StringName = opt["id"] as StringName
 		var rb := Button.new()
@@ -709,6 +710,7 @@ func _hero_color(hid: StringName) -> Color:
 		&"kade": return Color("#9d4edd")
 		&"lyra": return Color("#2ec4b6")
 		&"vane": return Color("#e11d48")
+		&"vex": return Color("#ef4444")
 		_: return DuelTheme.ACCENT_GOLD
 
 

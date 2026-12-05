@@ -39,7 +39,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var outer_panel := PanelContainer.new()
-	outer_panel.custom_minimum_size = Vector2(920, 0)
+	outer_panel.custom_minimum_size = Vector2(980, 0)
 	outer_panel.add_theme_stylebox_override(
 		"panel",
 		DuelTheme.make_box(Color("#0f1524"), DuelTheme.BORDER_BRASS, 2, 16, 32)
@@ -70,7 +70,7 @@ func _build_ui() -> void:
 	CardCatalog.ensure_initialized()
 	for h: HeroDef in CardCatalog.get_all_heroes():
 		var card_p := PanelContainer.new()
-		card_p.custom_minimum_size = Vector2(186, 0)
+		card_p.custom_minimum_size = Vector2(166, 0)
 		card_p.add_theme_stylebox_override(
 			"panel",
 			DuelTheme.make_box(Color("#151c2e"), h.accent_color.darkened(0.15), 2, 10, 12)
