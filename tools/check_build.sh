@@ -26,6 +26,7 @@ run_godot_test() {
 	echo ""
 }
 
+run_godot_test "tests/test_runner.gd" "Core Engine, Art & Fuzz Suite"
 run_godot_test "tests/test_ui_smoke.gd" "UI & Build Smoke Test"
 run_godot_test "tests/test_tutorial.gd" "Tutorial E2E Test"
 run_godot_test "tests/test_online_relay.gd" "Online Relay E2E Test"

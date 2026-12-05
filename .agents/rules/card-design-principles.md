@@ -52,6 +52,7 @@ description: Card design, power-curve, terminology, visual hierarchy, and Syndic
 - **BRAWL:** Gritty comic-ink pit-fighter — heavy black ink brushwork, kinetic speed-lines, harsh furnace-orange overhead spotlight, cloth-taped fists & iron chains.
 - **SHADOW:** Graphic noir sumi-e ink-wash — stark black silhouettes, high negative space, moonlit rain-slicked rooftops, neon-violet rim-light & razor-thin silver monowire.
 - **CHEM:** Bioluminescent alchemy grunge — glowing neon-emerald & chartreuse acid splatters, violet-green toxic vapor, shattering glass ampoules on damp mossy stone.
+- **NULL:** Stark brutalist industrial anti-magic — matte obsidian & brushed gunmetal monoliths, signal-crimson (`#ef4444`) laser grids & warning strobes, copper Faraday mesh, static-interference glitch bars.
 - **COMMON:** Mercenary field-scrap — warm sunlit dusty sepia bazaar, weathered wood, stitched canvas leather, matte galvanized steel.
 
 ## 6. Verification Gate

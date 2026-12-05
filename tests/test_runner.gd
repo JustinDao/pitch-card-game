@@ -86,10 +86,10 @@ func test_art_assets_shaders_and_game_feel() -> bool:
 			"hero_portrait_512x512_%s" % String(h.id)
 		)
 
-	# 1b. Verify ALL 57 unique card illustrations + 4 Hero Signature illustrations (512x288) & DuelIcon BBCode/textures
+	# 1b. Verify ALL 112 unique card illustrations (111 deck cards + surge_cell) + 5 Hero Signature illustrations (512x288) & DuelIcon BBCode/textures
 	var all_check_cards: Array[CardDef] = CardCatalog.get_all_deck_cards()
 	all_check_cards.append(CardCatalog.get_card_def(&"surge_cell"))
-	check(all_check_cards.size() == 57, "catalog_has_57_unique_cards", "got %d" % all_check_cards.size())
+	check(all_check_cards.size() == 112, "catalog_has_112_unique_cards", "got %d" % all_check_cards.size())
 	for cdef: CardDef in all_check_cards:
 		var c_tex: Texture2D = CardWidget.get_card_art_texture(cdef.art_path)
 		check(
@@ -122,7 +122,7 @@ func test_art_assets_shaders_and_game_feel() -> bool:
 
 	var gb_rems: Array[Dictionary] = DuelIcon.get_card_keyword_reminders(CardCatalog.get_card_def(&"guard_breaker"))
 	var is_rems: Array[Dictionary] = DuelIcon.get_card_keyword_reminders(CardCatalog.get_card_def(&"iron_stance"))
-	check(gb_rems.size() == 4 and is_rems.size() == 2, "keyword_reminders_match_card_keywords", "gb=%d is=%d" % [gb_rems.size(), is_rems.size()])
+	check(gb_rems.size() == 4 and is_rems.size() == 3, "keyword_reminders_match_card_keywords", "gb=%d is=%d" % [gb_rems.size(), is_rems.size()])
 
 	# 2. Force-compile every .gdshader via get_shader_uniform_list() (godot-shaders Pattern 4)
 	var shader_paths: Array[String] = [
@@ -406,10 +406,10 @@ func test_rival_channel_sections_and_new_heroes() -> bool:
 	check(eng.submit_guard(1, [], false), "vane_takes_spark_bolt_hit_to_enable_revenge")
 	check(p1.took_hp_damage_since_last_turn, "vane_revenge_flag_armed_after_hp_loss")
 
-	# Channel Volatile Flask then Acid Arc (2 cards in 1 turn), then fire Arcane Volley (1 + 2 = 3 Power!)
+	# Channel Volatile Flask then Acid Arc (2 cards in 1 turn), then fire Arcane Volley (Option A cap = 2 Power)
 	check(eng.channel_card(0, flask.uid) and eng.channel_card(0, acid.uid), "lyra_channels_two_cards")
 	check(eng.activate_signature(0), "lyra_activates_arcane_volley")
-	check(int(eng.combat_ctx["attack_power"]) == 3, "arcane_volley_scales_to_3_power_from_2_channels")
+	check(int(eng.combat_ctx["attack_power"]) == 2, "arcane_volley_caps_at_2_power_from_channels")
 	eng.submit_guard(1, [], false)
 
 	# End turn and stack Volatile Flask BEFORE Acid Arc secretly
@@ -627,7 +627,7 @@ func test_deck_store_and_custom_deck_match() -> bool:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 
 	var presets: Array[Dictionary] = DeckStore.get_preset_decks()
-	check(presets.size() == 4, "deck_store_has_4_hero_presets", "got %d" % presets.size())
+	check(presets.size() == 5, "deck_store_has_5_hero_presets", "got %d" % presets.size())
 
 	var sera_ids: Array[StringName] = DeckStore.clone_preset_card_ids(&"sera")
 	var valid_res: Dictionary = DeckStore.validate_deck(&"sera", sera_ids)
