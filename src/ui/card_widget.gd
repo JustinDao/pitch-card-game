@@ -562,6 +562,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 
 		if can_channel_now:
 			var channel_btn := Button.new()
+			channel_btn.name = "ChannelBtn"
 			channel_btn.text = "Chan +%d" % card.def.charge
 			channel_btn.tooltip_text = "Channel %s for +%d %s Charge (stacks to bottom of Deck)" % [
 				card.def.display_name, card.def.charge, DuelTypes.style_name(card.def.style)

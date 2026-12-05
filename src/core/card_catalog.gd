@@ -152,9 +152,9 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"haymaker", "Haymaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		2, 5, 3, 1, "Chambered: +1 Power."
+		2, 5, 3, 1, "Chambered: +2 Power."
 	)
-	c.chambered_bonus_power = 1
+	c.chambered_bonus_power = 2
 
 	c = _make_card(
 		&"guard_breaker", "Guard Breaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
@@ -465,10 +465,10 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"ambush_garrote", "Ambush Garrote", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		2, 4, 2, 3, "Chambered: -1 Cost.\nOverclock: +1 Power."
+		2, 4, 2, 3, "Chambered: -1 Cost.\nOverclock: +2 Power."
 	)
 	c.chambered_cost_reduction = 1
-	c.overclock_power_per_stack = 1
+	c.overclock_power_per_stack = 2
 
 	c = _make_card(
 		&"ring_control", "Ring Control", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
@@ -575,6 +575,7 @@ static func _register_heroes() -> void:
 	sera.signature_name = "Piston Jab"
 	sera.signature_cost = 2
 	sera.signature_power = 3
+	sera.signature_grants_action = false
 	sera.signature_text = "Cost 2 (1/turn): 3 Power Attack (4 Power if you played another Attack this turn)."
 	sera.starter_card_ids = [
 		&"knuckle_check",
@@ -604,7 +605,9 @@ static func _register_heroes() -> void:
 	kade.signature_name = "Flicker Cut"
 	kade.signature_cost = 1
 	kade.signature_power = 1
-	kade.signature_text = "Cost 1 (1/turn): 1 Power Attack. On-Hit: Peek top of Deck; may Channel to bottom (triggers Overclock)."
+	kade.signature_grants_action = true
+	kade.signature_flicker_peek = false
+	kade.signature_text = "⚡ +1 Action · Cost 1 (1/turn): 1 Power Attack."
 	kade.starter_card_ids = [
 		&"monowire_slash",
 		&"nerve_strike",
@@ -633,6 +636,7 @@ static func _register_heroes() -> void:
 	lyra.signature_name = "Arcane Volley"
 	lyra.signature_cost = 1
 	lyra.signature_power = 1
+	lyra.signature_grants_action = false
 	lyra.signature_text = "Cost 1 (1/turn): 1 Power Attack (+1 Power per card Channeled this turn, up to 3 Power)."
 	lyra.starter_card_ids = [
 		&"spark_bolt",
@@ -662,6 +666,7 @@ static func _register_heroes() -> void:
 	vane.signature_name = "Grudge Hook"
 	vane.signature_cost = 2
 	vane.signature_power = 3
+	vane.signature_grants_action = false
 	vane.signature_text = "Cost 2 (1/turn): 3 Power Attack (Revenge: 4 Power if you took HP damage last turn)."
 	vane.starter_card_ids = [
 		&"sucker_punch",

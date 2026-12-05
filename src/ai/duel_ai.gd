@@ -182,7 +182,8 @@ static func _score_crackback_cohesion(kept: Array[CardInstance], kept_chamber: C
 static func _evaluate_on_hit_threat(engine: DuelEngine, defender_idx: int, atk_card: CardInstance) -> float:
 	var def_p: PlayerState = engine.players[defender_idx]
 	if atk_card == null:
-		if StringName(engine.combat_ctx.get("signature_id", &"")) == &"flicker_cut":
+		var atk_idx: int = int(engine.combat_ctx.get("attacker_idx", 1 - defender_idx))
+		if StringName(engine.combat_ctx.get("signature_id", &"")) == &"flicker_cut" and engine.players[atk_idx].hero.signature_flicker_peek:
 			return 1.15 # Worth blocking with spare 0-cost/Shield, NOT burning a +3 Overclock battery at 18 HP!
 		return 0.0
 
@@ -432,7 +433,21 @@ static func _simulate_turn_line(
 				)
 				if sim_actions == 1 and affordable_plays >= 2:
 					if p.hero.signature_grants_action:
-						sig_val += 3.5
+						# Only prioritize Signature before other plays if we can still afford a follow-up after spending sig_cost
+						# and (for Sera's Piston Jab) don't jump ahead of a +1 Action Attack that unlocks its 4-Power bonus!
+						var rem_charge: int = charge_left - sig_cost
+						var has_followup: bool = false
+						for fc: CardInstance in remaining:
+							if fc.get_base_cost() <= rem_charge:
+								has_followup = true
+								break
+						if not has_followup and chamber_card != null and chamber_card.get_base_cost() <= rem_charge:
+							has_followup = true
+						if has_followup:
+							if p.hero.signature_id == &"piston_jab" and atk_count == 0:
+								sig_val += 0.5
+							else:
+								sig_val += 2.2
 					else:
 						sig_val -= 2.5
 				if sig_val > best_act_score:
@@ -578,7 +593,7 @@ static func _simulate_turn_line(
 			total_val += float(eff_sdmg) * 1.22
 			if eff_sdmg == 4:
 				total_val += 0.50
-			if p.hero.signature_id == &"flicker_cut" and eff_sdmg > 0:
+			if p.hero.signature_id == &"flicker_cut" and p.hero.signature_flicker_peek and eff_sdmg > 0:
 				total_val += 2.2
 
 	if actions.is_empty():
@@ -737,7 +752,7 @@ static func _eval_sim_signature(
 	var val: float = float(sdmg) * (0.25 if (opp_free_block_rem > 0 and sdmg <= opp_free_block_rem) else 1.22)
 	if sdmg == 4 and opp_free_block_rem == 0:
 		val += 0.50
-	if p.hero.signature_id == &"flicker_cut":
+	if p.hero.signature_id == &"flicker_cut" and p.hero.signature_flicker_peek:
 		if sdmg > 0 and opp_free_block_rem == 0:
 			val += 2.2
 		else:

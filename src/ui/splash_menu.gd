@@ -2,11 +2,13 @@ class_name SplashMenu
 extends Control
 
 signal battle_requested
+signal tutorial_requested
 signal deckbuilder_requested
 signal settings_requested
 signal quit_requested
 
 var battle_btn: Button
+var tutorial_btn: Button
 var deckbuilder_btn: Button
 var settings_btn: Button
 var quit_btn: Button
@@ -120,18 +122,29 @@ func _build_ui() -> void:
 
 	battle_btn = Button.new()
 	battle_btn.text = "⚔  BATTLE"
-	battle_btn.custom_minimum_size = Vector2(230, 56)
-	battle_btn.add_theme_font_size_override("font_size", 21)
+	battle_btn.custom_minimum_size = Vector2(200, 56)
+	battle_btn.add_theme_font_size_override("font_size", 20)
 	battle_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#123c2d"), DuelTheme.ACCENT_PLAYABLE, 2, 10, 10))
 	battle_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#19523e"), Color("#6ee7b7"), 2, 10, 10))
 	battle_btn.add_theme_color_override("font_color", Color("#ecfdf5"))
 	battle_btn.pressed.connect(func() -> void: battle_requested.emit())
 	btn_row.add_child(battle_btn)
 
+	tutorial_btn = Button.new()
+	tutorial_btn.name = "TutorialBtn"
+	tutorial_btn.text = "?  TUTORIAL"
+	tutorial_btn.custom_minimum_size = Vector2(180, 56)
+	tutorial_btn.add_theme_font_size_override("font_size", 19)
+	tutorial_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#12263c"), DuelTheme.ACCENT_GUARD, 2, 10, 10))
+	tutorial_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#1a3856"), Color("#7dd3fc"), 2, 10, 10))
+	tutorial_btn.add_theme_color_override("font_color", Color("#e0f2fe"))
+	tutorial_btn.pressed.connect(func() -> void: tutorial_requested.emit())
+	btn_row.add_child(tutorial_btn)
+
 	deckbuilder_btn = Button.new()
 	deckbuilder_btn.text = "✦  DECKBUILDER"
-	deckbuilder_btn.custom_minimum_size = Vector2(230, 56)
-	deckbuilder_btn.add_theme_font_size_override("font_size", 21)
+	deckbuilder_btn.custom_minimum_size = Vector2(205, 56)
+	deckbuilder_btn.add_theme_font_size_override("font_size", 19)
 	deckbuilder_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#2a2210"), DuelTheme.ACCENT_GOLD, 2, 10, 10))
 	deckbuilder_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#3d3114"), Color("#fde047"), 2, 10, 10))
 	deckbuilder_btn.add_theme_color_override("font_color", Color("#fef3c7"))
@@ -140,14 +153,14 @@ func _build_ui() -> void:
 
 	settings_btn = Button.new()
 	settings_btn.text = "⚙  Settings"
-	settings_btn.custom_minimum_size = Vector2(150, 56)
-	settings_btn.add_theme_font_size_override("font_size", 18)
+	settings_btn.custom_minimum_size = Vector2(138, 56)
+	settings_btn.add_theme_font_size_override("font_size", 17)
 	settings_btn.pressed.connect(func() -> void: settings_requested.emit())
 	btn_row.add_child(settings_btn)
 
 	quit_btn = Button.new()
 	quit_btn.text = "Quit"
-	quit_btn.custom_minimum_size = Vector2(110, 56)
-	quit_btn.add_theme_font_size_override("font_size", 18)
+	quit_btn.custom_minimum_size = Vector2(98, 56)
+	quit_btn.add_theme_font_size_override("font_size", 17)
 	quit_btn.pressed.connect(func() -> void: quit_requested.emit())
 	btn_row.add_child(quit_btn)

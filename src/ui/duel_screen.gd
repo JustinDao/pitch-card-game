@@ -1,13 +1,18 @@
 class_name DuelScreen
 extends Control
 
-const HUMAN_IDX: int = 0
-const AI_IDX: int = 1
 const AI_STEP_DELAY_SEC: float = 0.85
 const HUD_CTRL_H: float = 36.0
 const ARENA_BACKDROP_SHADER: Shader = preload("res://assets/shaders/arena_backdrop.gdshader")
 const PORTRAIT_FRAME_SHADER: Shader = preload("res://assets/shaders/portrait_frame.gdshader")
 
+var HUMAN_IDX: int = 0
+var AI_IDX: int = 1
+var is_online_match: bool = false
+var is_tutorial_match: bool = false
+var tutorial_stage: int = 0
+var tutorial_overlay: TutorialOverlay
+var net_mgr: DuelNetwork
 var engine: DuelEngine = DuelEngine.new()
 var ai_busy: bool = false
 var fast_ai: bool = false
@@ -103,6 +108,7 @@ var settings_vol_slider: HSlider
 var settings_vol_lbl: Label
 var settings_mute_btn: Button
 var settings_pace_btn: Button
+var settings_relay_input: LineEdit
 
 var hover_preview_panel: PanelContainer
 var hover_preview_holder: VBoxContainer
@@ -136,6 +142,15 @@ func _ready() -> void:
 
 	audio_mgr = DuelAudio.new()
 	add_child(audio_mgr)
+
+	net_mgr = DuelNetwork.new()
+	add_child(net_mgr)
+	net_mgr.room_joined.connect(_on_online_room_joined)
+	net_mgr.peer_joined.connect(_on_online_peer_joined)
+	net_mgr.peer_left.connect(_on_online_peer_left)
+	net_mgr.match_start_received.connect(start_online_match)
+	net_mgr.remote_action_received.connect(_on_remote_action)
+	net_mgr.network_error.connect(_on_online_network_error)
 
 	_build_layout()
 	engine.state_changed.connect(_on_engine_state_changed)
@@ -297,6 +312,15 @@ func start_selected_match(
 	p_forced_rival: StringName = &"",
 	p_human_deck_ids: Array[StringName] = []
 ) -> void:
+	is_online_match = false
+	is_tutorial_match = false
+	tutorial_stage = 0
+	if tutorial_overlay != null:
+		tutorial_overlay.hide_overlay()
+	HUMAN_IDX = 0
+	AI_IDX = 1
+	if net_mgr != null:
+		net_mgr.disconnect_room()
 	human_hero_id = p_human_hero
 	human_deck_card_ids = p_human_deck_ids.duplicate()
 	var rival_target: StringName = p_forced_rival if p_forced_rival != &"" else picked_rival_choice
@@ -346,6 +370,306 @@ func start_selected_match(
 		_pump_ai_if_needed()
 	else:
 		_restore_default_focus()
+
+
+func start_online_match(cfg: Dictionary) -> void:
+	is_online_match = true
+	is_tutorial_match = false
+	tutorial_stage = 0
+	if tutorial_overlay != null:
+		tutorial_overlay.hide_overlay()
+	HUMAN_IDX = clampi(net_mgr.local_seat if net_mgr != null else 0, 0, 1)
+	AI_IDX = 1 - HUMAN_IDX
+
+	var p0_hero := StringName(String(cfg.get("p0_hero", "sera")))
+	var p1_hero := StringName(String(cfg.get("p1_hero", "kade")))
+	var p0_deck: Array[StringName] = []
+	for cid: Variant in (cfg.get("p0_deck", []) as Array):
+		p0_deck.append(StringName(String(cid)))
+	var p1_deck: Array[StringName] = []
+	for cid: Variant in (cfg.get("p1_deck", []) as Array):
+		p1_deck.append(StringName(String(cid)))
+	var seed_val: int = int(cfg.get("seed", 1337))
+	var start_idx: int = clampi(int(cfg.get("starting_player", 0)), 0, 1)
+
+	human_hero_id = p0_hero if HUMAN_IDX == 0 else p1_hero
+	ai_hero_id = p1_hero if HUMAN_IDX == 0 else p0_hero
+	human_deck_card_ids = p0_deck.duplicate() if HUMAN_IDX == 0 else p1_deck.duplicate()
+	human_goes_first = (start_idx == HUMAN_IDX)
+
+	if splash_menu != null:
+		splash_menu.visible = false
+	if deckbuilder_screen != null:
+		deckbuilder_screen.visible = false
+	if battle_setup_screen != null:
+		battle_setup_screen.visible = false
+	hero_select_modal.visible = false
+	menu_modal.visible = false
+	scrap_modal.visible = false
+	codex_modal.visible = false
+	log_modal.visible = false
+	_hide_hover_preview()
+
+	selected_guard_hand_uids.clear()
+	selected_guard_chamber = false
+	pending_channel_order_uids.clear()
+	flush_chamber_checked = false
+	_juice_initialized = false
+	_known_hand_uids.clear()
+	_last_animated_combat_card_uid = -999
+	_last_animated_event_seq = -1
+	trauma = 0.0
+	log_rich_lbl.clear()
+	if turn_log_rich_lbl != null:
+		turn_log_rich_lbl.clear()
+	_turn_log_turn_number = -1
+
+	engine.start_match(p0_hero, p1_hero, seed_val, start_idx, p0_deck, p1_deck)
+	log_toggle_btn.text = "Log (%d)" % engine.event_log.size()
+	_restore_default_focus()
+
+
+func start_tutorial_match() -> void:
+	_leave_online_room_if_active()
+	is_tutorial_match = true
+	tutorial_stage = 0
+	HUMAN_IDX = 0
+	AI_IDX = 1
+	human_hero_id = &"sera"
+	ai_hero_id = &"kade"
+	human_goes_first = true
+	human_deck_card_ids.clear()
+
+	if splash_menu != null:
+		splash_menu.visible = false
+	if deckbuilder_screen != null:
+		deckbuilder_screen.visible = false
+	if battle_setup_screen != null:
+		battle_setup_screen.visible = false
+	hero_select_modal.visible = false
+	menu_modal.visible = false
+	scrap_modal.visible = false
+	codex_modal.visible = false
+	log_modal.visible = false
+	_hide_hover_preview()
+
+	selected_guard_hand_uids.clear()
+	selected_guard_chamber = false
+	pending_channel_order_uids.clear()
+	flush_chamber_checked = false
+	_juice_initialized = false
+	_known_hand_uids.clear()
+	_last_animated_combat_card_uid = -999
+	_last_animated_event_seq = -1
+	trauma = 0.0
+	log_rich_lbl.clear()
+	if turn_log_rich_lbl != null:
+		turn_log_rich_lbl.clear()
+	_turn_log_turn_number = -1
+
+	engine.start_tutorial_match()
+	log_toggle_btn.text = "Log (%d)" % engine.event_log.size()
+	_refresh_tutorial_overlay()
+	_restore_default_focus()
+
+
+func exit_tutorial() -> void:
+	is_tutorial_match = false
+	tutorial_stage = 0
+	if tutorial_overlay != null:
+		tutorial_overlay.hide_overlay()
+	show_splash_menu()
+
+
+func _find_hand_card_widget(card_def_id: StringName) -> CardWidget:
+	if hand_box == null:
+		return null
+	for i: int in range(hand_box.get_child_count()):
+		var sl := hand_box.get_child(i) as Control
+		if sl == null or sl.get_child_count() == 0:
+			continue
+		var cw := sl.get_child(0) as CardWidget
+		if cw != null and cw.card != null and cw.card.def.id == card_def_id:
+			return cw
+	return null
+
+
+func _refresh_tutorial_overlay() -> void:
+	if tutorial_overlay == null:
+		return
+	if not is_tutorial_match or engine.players.size() < 2 or engine.winner != -1:
+		tutorial_overlay.hide_overlay()
+		return
+	if menu_modal.visible or settings_modal.visible or codex_modal.visible or scrap_modal.visible or log_modal.visible:
+		tutorial_overlay.visible = false
+		return
+
+	var human: PlayerState = engine.players[HUMAN_IDX]
+
+	# Step 6: Defending against Kade's 5-Power attack with Multi-Card Guard!
+	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX and tutorial_stage < 7:
+		tutorial_stage = maxi(tutorial_stage, 5)
+		var atk_pwr: int = int(engine.combat_ctx.get("attack_power", 5))
+		var sel_guard: int = _compute_selected_guard_total(human)
+		if selected_guard_hand_uids.is_empty() and not selected_guard_chamber:
+			var g_cw: CardWidget = _find_hand_card_widget(&"iron_stance")
+			if g_cw == null:
+				g_cw = _get_first_hand_card_widget()
+			var g_name: String = g_cw.card.def.display_name if g_cw != null and g_cw.card != null else "a card"
+			var g_val: int = g_cw.card.def.guard if g_cw != null and g_cw.card != null else 3
+			tutorial_overlay.show_step(
+				"STEP 6 / 7",
+				"DEFEND WITH GUARD",
+				"Kade is attacking for %d Power! Most cards have a blue Guard value in the bottom-right. Click %s (%d Guard) to block part of the hit." % [atk_pwr, g_name, g_val],
+				g_cw,
+				true
+			)
+		elif sel_guard < atk_pwr and human.hand.size() > selected_guard_hand_uids.size():
+			# Prompt a second card to teach Multi-Card Guard!
+			var g2_cw: CardWidget = _find_hand_card_widget(&"knuckle_check")
+			if g2_cw == null or selected_guard_hand_uids.has(g2_cw.card.uid):
+				g2_cw = null
+				for i: int in range(hand_box.get_child_count()):
+					var sl := hand_box.get_child(i) as Control
+					if sl != null and sl.get_child_count() > 0:
+						var cand := sl.get_child(0) as CardWidget
+						if cand != null and cand.card != null and not selected_guard_hand_uids.has(cand.card.uid) and cand.card.def.id != &"reactor_vent":
+							g2_cw = cand
+							break
+			var g2_name: String = g2_cw.card.def.display_name if g2_cw != null and g2_cw.card != null else "another card"
+			var g2_val: int = g2_cw.card.def.guard if g2_cw != null and g2_cw.card != null else 3
+			tutorial_overlay.show_step(
+				"STEP 6 / 7",
+				"MULTI-CARD GUARD",
+				"You can block with more than 1 card! Click %s (%d Guard) too — together they reach %d Guard and block all %d damage." % [g2_name, g2_val, sel_guard + g2_val, atk_pwr],
+				g2_cw,
+				true
+			)
+		else:
+			var confirm_b := arena_action_row.find_child("ConfirmGuardBtn", true, false) as Control
+			tutorial_overlay.show_step(
+				"STEP 6 / 7",
+				"CONFIRM YOUR GUARD",
+				"Full block! Cards used to Guard go to your Scrap pile (not your deck), protecting your HP. Click Guard to commit your defense.",
+				confirm_b,
+				true
+			)
+		return
+
+	# Rival's turn (non-guard): let player watch Kade clearly
+	if engine.active_player != HUMAN_IDX:
+		tutorial_overlay.show_free_play("TUTORIAL · Kade's turn — watch his move...")
+		return
+
+	# Step 5: End-of-Turn Chamber Step
+	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and tutorial_stage < 5:
+		tutorial_stage = 4
+		var ch_cw: CardWidget = _find_hand_card_widget(&"haymaker")
+		if ch_cw == null:
+			ch_cw = _get_first_hand_card_widget()
+		tutorial_overlay.show_step(
+			"STEP 5 / 7",
+			"STASH A CARD IN CHAMBER",
+			"At end of turn, you may place 1 card face-down in your Chamber (a 1-card reserve slot you can play or Guard with later). Click Haymaker to Chamber it — its Chambered bonus gives +2 Power!",
+			ch_cw,
+			true
+		)
+		return
+
+	# Free-play phase once all 7 core mechanics have been taught
+	if tutorial_stage >= 7:
+		tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Kade to finish.")
+		return
+
+	# Turn 1 Main Phase guided beats (Step 1: Technique/+1 Action -> Step 2: Channel -> Step 3: Attack -> Step 4: End Turn)
+	if engine.turn_number == 1 and engine.phase == DuelTypes.TurnPhase.MAIN:
+		if human.techniques_played_this_turn == 0 and _find_hand_card_widget(&"arc_capacitor") != null:
+			tutorial_stage = 0
+			var cap_cw: CardWidget = _find_hand_card_widget(&"arc_capacitor")
+			tutorial_overlay.show_step(
+				"STEP 1 / 7",
+				"ACTIONS & +1 ACTION",
+				"You get 1 Action per turn. Playing a card normally spends it, but cards marked ⚡ +1 Action (some Techniques and some Attacks) refund your Action so you can chain combos! Click Arc Capacitor (0 Cost) to buff your next Attack (+1 Power).",
+				cap_cw,
+				true
+			)
+			return
+
+		if human.total_charge() == 0 and human.attacks_played_this_turn == 0:
+			tutorial_stage = 1
+			var v_cw: CardWidget = _find_hand_card_widget(&"volt_uppercut")
+			var ch_btn: Control = v_cw.find_child("ChannelBtn", true, false) as Control if v_cw != null else null
+			tutorial_overlay.show_step(
+				"STEP 2 / 7",
+				"CHANNEL FOR CHARGE",
+				"To pay for cards that cost Charge, you can Channel any card in hand. Click Chan +3 on Volt Uppercut — Channeled cards cycle to the bottom of your deck, and cards with Overclock get permanently stronger when they return!",
+				ch_btn if ch_btn != null else v_cw,
+				true
+			)
+			return
+
+		if human.attacks_played_this_turn == 0 and _find_hand_card_widget(&"core_slam") != null:
+			tutorial_stage = 2
+			var slam_cw: CardWidget = _find_hand_card_widget(&"core_slam")
+			tutorial_overlay.show_step(
+				"STEP 3 / 7",
+				"ATTACK & STYLE SYNC",
+				"Cards have a Syndicate Style (like Hex or Brawl). Sync [Hex] activates a bonus whenever you Channeled a Hex card this turn — cutting Core Slam's cost from 3 to 2! Click Core Slam to strike for 8 Power.",
+				slam_cw,
+				true
+			)
+			return
+
+		tutorial_stage = 3
+		tutorial_overlay.show_step(
+			"STEP 4 / 7",
+			"END YOUR TURN & CYCLE",
+			"You're out of Actions! Click End Turn — Channeled cards stack to the bottom of your deck (tracked under YOUR CYCLE on the right) and you draw back up to 4 cards.",
+			end_turn_btn,
+			true
+		)
+		return
+
+	# Turn 3 (Player's 2nd turn): Teach Hero Signature, then take training wheels off!
+	if engine.turn_number >= 3 and engine.phase == DuelTypes.TurnPhase.MAIN:
+		if human.signature_used_this_turn:
+			tutorial_stage = 7
+			tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Kade to finish.")
+			return
+		tutorial_stage = 6
+		if human.total_charge() < human.hero.signature_cost:
+			var r_cw: CardWidget = _find_hand_card_widget(&"reactor_vent")
+			if r_cw == null:
+				# Pick highest-Charge card currently in hand so the prompt always matches reality!
+				var best_chg: int = -1
+				for i: int in range(hand_box.get_child_count()):
+					var sl := hand_box.get_child(i) as Control
+					if sl != null and sl.get_child_count() > 0:
+						var cand := sl.get_child(0) as CardWidget
+						if cand != null and cand.card != null and cand.card.def.charge > best_chg:
+							best_chg = cand.card.def.charge
+							r_cw = cand
+			var r_btn: Control = r_cw.find_child("ChannelBtn", true, false) as Control if r_cw != null else null
+			var r_name: String = r_cw.card.def.display_name if r_cw != null and r_cw.card != null else "a card"
+			var r_chg: int = r_cw.card.def.charge if r_cw != null and r_cw.card != null else 1
+			tutorial_overlay.show_step(
+				"STEP 7 / 7",
+				"POWER YOUR SIGNATURE",
+				"Every Hero has a Signature — a special attack you can use once per turn without spending a card from hand. Click Chan +%d on %s to get Charge for Sera's Piston Jab!" % [r_chg, r_name],
+				r_btn if r_btn != null else r_cw,
+				true
+			)
+		else:
+			tutorial_overlay.show_step(
+				"STEP 7 / 7",
+				"UNLEASH YOUR SIGNATURE",
+				"Click Signature to fire Piston Jab (3 Power) directly from your Hero! After this, the training wheels come off — use Channel, Sync, Guard, and Chamber to defeat Kade.",
+				sig_btn,
+				true
+			)
+		return
+
+	tutorial_overlay.show_free_play("TUTORIAL · Defeat Kade to finish!")
 
 
 # ---------------------------------------------------------------------------
@@ -406,6 +730,9 @@ func _build_layout() -> void:
 	_build_log_modal()
 	_build_menu_modal()
 	_build_settings_modal()
+	tutorial_overlay = TutorialOverlay.new()
+	tutorial_overlay.exit_tutorial_requested.connect(exit_tutorial)
+	add_child(tutorial_overlay)
 	_build_hover_preview_layer()
 
 
@@ -413,6 +740,7 @@ func _build_navigation_screens() -> void:
 	splash_menu = SplashMenu.new()
 	splash_menu.visible = false
 	splash_menu.battle_requested.connect(func() -> void: show_battle_setup())
+	splash_menu.tutorial_requested.connect(start_tutorial_match)
 	splash_menu.deckbuilder_requested.connect(func() -> void: show_deckbuilder())
 	splash_menu.settings_requested.connect(_open_settings_modal)
 	splash_menu.quit_requested.connect(func() -> void: get_tree().quit())
@@ -432,6 +760,9 @@ func _build_navigation_screens() -> void:
 		func(hid: StringName, go_first: bool, rival_id: StringName, deck_ids: Array[StringName]) -> void:
 			start_selected_match(hid, go_first, rival_id, deck_ids)
 	)
+	battle_setup_screen.create_online_room_requested.connect(_on_create_online_room_requested)
+	battle_setup_screen.join_online_room_requested.connect(_on_join_online_room_requested)
+	battle_setup_screen.cancel_online_room_requested.connect(_on_cancel_online_room_requested)
 	add_child(battle_setup_screen)
 
 
@@ -1292,6 +1623,8 @@ func _build_menu_modal() -> void:
 	concede_now_btn.text = "Concede"
 	concede_now_btn.pressed.connect(func() -> void:
 		if engine.winner == -1:
+			if is_online_match and net_mgr != null:
+				net_mgr.send_action("concede")
 			engine.concede(HUMAN_IDX)
 	)
 	vb.add_child(concede_now_btn)
@@ -1325,6 +1658,7 @@ func _build_menu_modal() -> void:
 	resume_btn.text = "Resume"
 	resume_btn.pressed.connect(func() -> void:
 		menu_modal.visible = false
+		_refresh_tutorial_overlay()
 		_restore_default_focus()
 	)
 	vb.add_child(resume_btn)
@@ -1413,10 +1747,30 @@ func _build_settings_modal() -> void:
 	)
 	vb.add_child(settings_pace_btn)
 
+	# Online Relay URL Row
+	var relay_lbl := Label.new()
+	relay_lbl.text = "Online Relay Server URL"
+	relay_lbl.add_theme_font_size_override("font_size", 14)
+	relay_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	vb.add_child(relay_lbl)
+
+	DuelNetwork.ensure_settings_loaded()
+	settings_relay_input = LineEdit.new()
+	settings_relay_input.text = DuelNetwork.relay_base_url
+	settings_relay_input.placeholder_text = DuelNetwork.DEFAULT_RELAY_URL
+	settings_relay_input.add_theme_font_size_override("font_size", 14)
+	settings_relay_input.text_submitted.connect(func(new_txt: String) -> void:
+		DuelNetwork.set_relay_url(new_txt)
+		settings_relay_input.text = DuelNetwork.relay_base_url
+	)
+	vb.add_child(settings_relay_input)
+
 	var close_btn := Button.new()
 	close_btn.name = "CloseSettingsBtn"
 	close_btn.text = "Done"
 	close_btn.pressed.connect(func() -> void:
+		if settings_relay_input != null:
+			DuelNetwork.set_relay_url(settings_relay_input.text)
 		DuelAudio.play(&"ui_click", 0.0, 0.0)
 		settings_modal.visible = false
 		_restore_default_focus()
@@ -1435,6 +1789,9 @@ func _open_settings_modal() -> void:
 		settings_mute_btn.text = "Audio: Muted" if DuelAudio.muted else "Audio: On"
 	if settings_pace_btn != null:
 		settings_pace_btn.text = "AI Speed: Normal" if ai_pace_scale > 0.75 else "AI Speed: Fast"
+	if settings_relay_input != null:
+		DuelNetwork.ensure_settings_loaded()
+		settings_relay_input.text = DuelNetwork.relay_base_url
 	settings_modal.visible = true
 	var cb := settings_modal.find_child("CloseSettingsBtn", true, false) as Button
 	if cb != null:
@@ -1867,14 +2224,14 @@ func _emit_state_juice() -> void:
 		_prev_turn_number = engine.turn_number
 		return
 
-	var h_dmg: int = _prev_hp[HUMAN_IDX] - human.hp
-	var r_dmg: int = _prev_hp[AI_IDX] - rival.hp
-	var h_heal: int = human.hp - _prev_hp[HUMAN_IDX]
-	var r_heal: int = rival.hp - _prev_hp[AI_IDX]
-	var h_sh_gain: int = human.shield - _prev_shield[HUMAN_IDX]
-	var r_sh_gain: int = rival.shield - _prev_shield[AI_IDX]
-	var h_sh_broke: bool = (_prev_shield[HUMAN_IDX] > 0 and human.shield == 0 and h_dmg >= 0 and _prev_phase == DuelTypes.TurnPhase.COMBAT_GUARD)
-	var r_sh_broke: bool = (_prev_shield[AI_IDX] > 0 and rival.shield == 0 and r_dmg >= 0 and _prev_phase == DuelTypes.TurnPhase.COMBAT_GUARD)
+	var h_dmg: int = _prev_hp[0] - human.hp
+	var r_dmg: int = _prev_hp[1] - rival.hp
+	var h_heal: int = human.hp - _prev_hp[0]
+	var r_heal: int = rival.hp - _prev_hp[1]
+	var h_sh_gain: int = human.shield - _prev_shield[0]
+	var r_sh_gain: int = rival.shield - _prev_shield[1]
+	var h_sh_broke: bool = (_prev_shield[0] > 0 and human.shield == 0 and h_dmg >= 0 and _prev_phase == DuelTypes.TurnPhase.COMBAT_GUARD)
+	var r_sh_broke: bool = (_prev_shield[1] > 0 and rival.shield == 0 and r_dmg >= 0 and _prev_phase == DuelTypes.TurnPhase.COMBAT_GUARD)
 	var chg_gain: int = human.total_charge() - _prev_human_charge
 
 	if engine.turn_number != _prev_turn_number and engine.active_player == HUMAN_IDX and engine.winner == -1:
@@ -2155,6 +2512,7 @@ func _refresh_ui() -> void:
 	# 5. Right Sidebar: Rival Channel Sections + Your Cycle Tracker
 	_refresh_rival_channel_tracker(rival)
 	_refresh_cycle_tracker(human)
+	_refresh_tutorial_overlay()
 	_restore_default_focus.call_deferred()
 
 
@@ -2243,6 +2601,7 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 				arena_detail_box.add_child(sub)
 
 				var confirm_btn := Button.new()
+				confirm_btn.name = "ConfirmGuardBtn"
 				confirm_btn.text = "Guard (%d)" % sel_guard if sel_guard > 0 else "Take Hit"
 				confirm_btn.custom_minimum_size = Vector2(180, 40)
 				confirm_btn.pressed.connect(_on_confirm_guard_pressed)
@@ -2275,12 +2634,18 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 				var channel_btm_btn := Button.new()
 				channel_btm_btn.text = "Channel to Bottom%s" % (" (+Overclock!)" if peek_c.def.has_overclock() else "")
-				channel_btm_btn.pressed.connect(func() -> void: engine.resolve_flicker_peek(HUMAN_IDX, true))
+				channel_btm_btn.pressed.connect(func() -> void:
+					if engine.resolve_flicker_peek(HUMAN_IDX, true) and is_online_match and net_mgr != null:
+						net_mgr.send_action("flicker_peek", {"to_bottom": true})
+				)
 				arena_action_row.add_child(channel_btm_btn)
 
 				var keep_top_btn := Button.new()
 				keep_top_btn.text = "Keep on Top"
-				keep_top_btn.pressed.connect(func() -> void: engine.resolve_flicker_peek(HUMAN_IDX, false))
+				keep_top_btn.pressed.connect(func() -> void:
+					if engine.resolve_flicker_peek(HUMAN_IDX, false) and is_online_match and net_mgr != null:
+						net_mgr.send_action("flicker_peek", {"to_bottom": false})
+				)
 				arena_action_row.add_child(keep_top_btn)
 			else:
 				phase_banner_lbl.text = "%s is resolving Flicker Cut..." % rival.hero.display_name
@@ -2327,7 +2692,11 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 				var ok_btn := Button.new()
 				ok_btn.text = "Confirm Channel Stack"
-				ok_btn.pressed.connect(func() -> void: engine.submit_channel_order(HUMAN_IDX, pending_channel_order_uids))
+				ok_btn.pressed.connect(func() -> void:
+					var uids_copy: Array[int] = pending_channel_order_uids.duplicate()
+					if engine.submit_channel_order(HUMAN_IDX, uids_copy) and is_online_match and net_mgr != null:
+						net_mgr.send_action("channel_order", {"uids": uids_copy})
+				)
 				arena_action_row.add_child(ok_btn)
 
 		DuelTypes.TurnPhase.END_CHAMBER:
@@ -2349,7 +2718,11 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 				var skip_btn := Button.new()
 				skip_btn.text = "Done"
 				skip_btn.custom_minimum_size = Vector2(120, 38)
-				skip_btn.pressed.connect(func() -> void: engine.submit_chamber_step(HUMAN_IDX, flush_chamber_checked, -1))
+				skip_btn.pressed.connect(func() -> void:
+					var fl: bool = flush_chamber_checked
+					if engine.submit_chamber_step(HUMAN_IDX, fl, -1) and is_online_match and net_mgr != null:
+						net_mgr.send_action("chamber_step", {"flush": fl, "uid": -1})
+				)
 				arena_action_row.add_child(skip_btn)
 
 
@@ -2822,12 +3195,15 @@ func _on_hand_card_primary_clicked(card_uid: int) -> void:
 
 	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and engine.active_player == HUMAN_IDX:
 		if (human.chamber == null or flush_chamber_checked) and engine.can_chamber_card(HUMAN_IDX, card_uid):
-			engine.submit_chamber_step(HUMAN_IDX, flush_chamber_checked, card_uid)
+			var fl: bool = flush_chamber_checked
+			if engine.submit_chamber_step(HUMAN_IDX, fl, card_uid) and is_online_match and net_mgr != null:
+				net_mgr.send_action("chamber_step", {"flush": fl, "uid": card_uid})
 		return
 
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
 		if engine.can_play_card(HUMAN_IDX, card_uid):
-			engine.play_card(HUMAN_IDX, card_uid)
+			if engine.play_card(HUMAN_IDX, card_uid) and is_online_match and net_mgr != null:
+				net_mgr.send_action("play", {"uid": card_uid})
 
 
 func _on_hand_card_drag_started(_card_uid: int, _gpos: Vector2) -> void:
@@ -2920,7 +3296,8 @@ func reorder_hand_visual(card_uid: int, target_idx: int) -> bool:
 
 func _on_hand_card_channel_clicked(card_uid: int) -> void:
 	if engine.can_channel_card(HUMAN_IDX, card_uid):
-		engine.channel_card(HUMAN_IDX, card_uid)
+		if engine.channel_card(HUMAN_IDX, card_uid) and is_online_match and net_mgr != null:
+			net_mgr.send_action("channel", {"uid": card_uid})
 
 
 func _on_chamber_card_clicked(card_uid: int) -> void:
@@ -2932,26 +3309,33 @@ func _on_chamber_card_clicked(card_uid: int) -> void:
 		return
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
 		if engine.can_play_card(HUMAN_IDX, card_uid):
-			engine.play_card(HUMAN_IDX, card_uid)
+			if engine.play_card(HUMAN_IDX, card_uid) and is_online_match and net_mgr != null:
+				net_mgr.send_action("play", {"uid": card_uid})
 
 
 func _on_signature_pressed() -> void:
 	if engine.can_activate_signature(HUMAN_IDX):
-		engine.activate_signature(HUMAN_IDX)
+		if engine.activate_signature(HUMAN_IDX) and is_online_match and net_mgr != null:
+			net_mgr.send_action("signature")
 
 
 func _on_undo_channel_pressed() -> void:
 	if engine.can_undo_channel(HUMAN_IDX):
-		engine.undo_last_channel(HUMAN_IDX)
+		if engine.undo_last_channel(HUMAN_IDX) and is_online_match and net_mgr != null:
+			net_mgr.send_action("undo_channel")
 
 
 func _on_end_turn_pressed() -> void:
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
-		engine.begin_end_phase(HUMAN_IDX)
+		if engine.begin_end_phase(HUMAN_IDX) and is_online_match and net_mgr != null:
+			net_mgr.send_action("end_phase")
 
 
 func _on_confirm_guard_pressed() -> void:
-	engine.submit_guard(HUMAN_IDX, selected_guard_hand_uids.duplicate(), selected_guard_chamber)
+	var uids_copy: Array[int] = selected_guard_hand_uids.duplicate()
+	var use_ch: bool = selected_guard_chamber
+	if engine.submit_guard(HUMAN_IDX, uids_copy, use_ch) and is_online_match and net_mgr != null:
+		net_mgr.send_action("guard", {"uids": uids_copy, "chamber": use_ch})
 
 
 func _swap_channel_order(idx_a: int, idx_b: int) -> void:
@@ -2975,7 +3359,7 @@ func _compute_selected_guard_total(human: PlayerState) -> int:
 
 
 func _pump_ai_if_needed() -> void:
-	if ai_busy or engine.winner != -1:
+	if is_online_match or ai_busy or engine.winner != -1:
 		return
 	if engine.get_priority_player() != AI_IDX:
 		_restore_default_focus()
@@ -2983,6 +3367,100 @@ func _pump_ai_if_needed() -> void:
 
 	ai_busy = true
 	_run_ai_loop()
+
+
+# ---------------------------------------------------------------------------
+# ONLINE 1V1 ROOM & REMOTE ACTION SYNC
+# ---------------------------------------------------------------------------
+
+func _on_create_online_room_requested(code: String, hero_id: StringName, deck_ids: Array[StringName]) -> void:
+	if net_mgr == null:
+		return
+	if battle_setup_screen != null:
+		battle_setup_screen.set_online_status("Connecting to relay...", false, code)
+	net_mgr.connect_to_room(code, hero_id, deck_ids)
+
+
+func _on_join_online_room_requested(code: String, hero_id: StringName, deck_ids: Array[StringName]) -> void:
+	if net_mgr == null:
+		return
+	if battle_setup_screen != null:
+		battle_setup_screen.set_online_status("Joining room %s..." % code, false, code)
+	net_mgr.connect_to_room(code, hero_id, deck_ids)
+
+
+func _on_cancel_online_room_requested() -> void:
+	if net_mgr != null:
+		net_mgr.disconnect_room()
+	if battle_setup_screen != null:
+		battle_setup_screen.set_online_status("Ready to create or join a 4-letter room.", false, "")
+
+
+func _on_online_room_joined(room_code: String, seat: int, peer_count: int) -> void:
+	if battle_setup_screen == null:
+		return
+	if peer_count >= 2:
+		battle_setup_screen.set_online_status("Opponent found! Starting match...", false, room_code)
+	elif seat == 0:
+		battle_setup_screen.set_online_status("Room %s live — waiting for opponent..." % room_code, false, room_code)
+	else:
+		battle_setup_screen.set_online_status("Joined %s — waiting for host..." % room_code, false, room_code)
+
+
+func _on_online_peer_joined() -> void:
+	if battle_setup_screen != null and battle_setup_screen.visible:
+		battle_setup_screen.set_online_status("Opponent connected! Syncing decks...", false, net_mgr.active_room_code)
+
+
+func _on_online_network_error(msg: String) -> void:
+	if battle_setup_screen != null and battle_setup_screen.visible:
+		battle_setup_screen.set_online_status(msg, true, "")
+	elif is_online_match and engine.winner == -1:
+		engine.concede(AI_IDX)
+
+
+func _on_online_peer_left() -> void:
+	if is_online_match and engine.winner == -1:
+		engine.concede(AI_IDX)
+		if menu_modal_body != null:
+			menu_modal_body.text = "Opponent disconnected.\n" + menu_modal_body.text
+	elif battle_setup_screen != null and battle_setup_screen.visible:
+		battle_setup_screen.set_online_status("Opponent disconnected.", true, "")
+
+
+func _on_remote_action(op: String, payload: Dictionary) -> void:
+	if not is_online_match or engine.winner != -1:
+		return
+	match op:
+		"play":
+			engine.play_card(AI_IDX, int(payload.get("uid", -1)))
+		"channel":
+			engine.channel_card(AI_IDX, int(payload.get("uid", -1)))
+		"undo_channel":
+			engine.undo_last_channel(AI_IDX)
+		"signature":
+			engine.activate_signature(AI_IDX)
+		"end_phase":
+			engine.begin_end_phase(AI_IDX)
+		"guard":
+			var raw_uids: Array = payload.get("uids", []) as Array
+			var uids: Array[int] = []
+			for u: Variant in raw_uids:
+				uids.append(int(u))
+			var use_ch: bool = bool(payload.get("chamber", false))
+			engine.submit_guard(AI_IDX, uids, use_ch)
+		"flicker_peek":
+			engine.resolve_flicker_peek(AI_IDX, bool(payload.get("to_bottom", false)))
+		"channel_order":
+			var raw_order: Array = payload.get("uids", []) as Array
+			var order: Array[int] = []
+			for u: Variant in raw_order:
+				order.append(int(u))
+			engine.submit_channel_order(AI_IDX, order)
+		"chamber_step":
+			engine.submit_chamber_step(AI_IDX, bool(payload.get("flush", false)), int(payload.get("uid", -1)))
+		"concede":
+			engine.concede(AI_IDX)
 
 
 func _compute_ai_step_delay() -> float:
@@ -3008,12 +3486,33 @@ func _run_ai_loop() -> void:
 			await get_tree().create_timer(_compute_ai_step_delay()).timeout
 			if not is_inside_tree() or engine.winner != -1 or engine.get_priority_player() != AI_IDX:
 				break
-		var acted: bool = DuelAI.step(engine, AI_IDX)
+		var acted: bool = _step_tutorial_ai() if (is_tutorial_match and engine.turn_number == 2) else DuelAI.step(engine, AI_IDX)
 		if not acted:
 			break
 	ai_busy = false
 	if is_inside_tree():
 		_restore_default_focus()
+
+
+func _step_tutorial_ai() -> bool:
+	# Script Kade's Turn 2 so he always launches ONE clean 5-Power Quickdraw Lunge (multi-card Guard lesson) and ends turn.
+	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == AI_IDX:
+		var ai_p: PlayerState = engine.players[AI_IDX]
+		if ai_p.attacks_played_this_turn == 0:
+			var lunge: CardInstance = null
+			var fuel: CardInstance = null
+			for c: CardInstance in ai_p.hand:
+				if c.def.id == &"quickdraw_lunge" and lunge == null:
+					lunge = c
+				elif fuel == null or c.def.charge > fuel.def.charge:
+					fuel = c
+			if lunge != null:
+				if engine.can_play_card(AI_IDX, lunge.uid):
+					return engine.play_card(AI_IDX, lunge.uid)
+				if fuel != null and engine.can_channel_card(AI_IDX, fuel.uid):
+					return engine.channel_card(AI_IDX, fuel.uid)
+		return engine.begin_end_phase(AI_IDX)
+	return DuelAI.step(engine, AI_IDX)
 
 
 # ---------------------------------------------------------------------------
@@ -3032,7 +3531,20 @@ func _fade_in_screen(ctrl: Control) -> void:
 	tw.tween_property(ctrl, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+func _leave_online_room_if_active() -> void:
+	if net_mgr != null and (net_mgr.peer != null or not net_mgr.active_room_code.is_empty()):
+		net_mgr.disconnect_room()
+	is_online_match = false
+	is_tutorial_match = false
+	tutorial_stage = 0
+	if tutorial_overlay != null:
+		tutorial_overlay.hide_overlay()
+	HUMAN_IDX = 0
+	AI_IDX = 1
+
+
 func show_splash_menu() -> void:
+	_leave_online_room_if_active()
 	_hide_hover_preview()
 	menu_modal.visible = false
 	scrap_modal.visible = false
@@ -3050,6 +3562,7 @@ func show_splash_menu() -> void:
 
 
 func show_deckbuilder(deck_id: String = "") -> void:
+	_leave_online_room_if_active()
 	_hide_hover_preview()
 	DuelAudio.play(&"ui_click", 0.0)
 	menu_modal.visible = false
@@ -3070,6 +3583,7 @@ func show_deckbuilder(deck_id: String = "") -> void:
 
 
 func show_battle_setup(preselect_deck_id: String = "") -> void:
+	_leave_online_room_if_active()
 	_hide_hover_preview()
 	DuelAudio.play(&"ui_click", 0.0)
 	menu_modal.visible = false
@@ -3167,13 +3681,19 @@ func _toggle_menu_modal() -> void:
 	_hide_hover_preview()
 	if menu_modal.visible:
 		menu_modal.visible = false
+		_refresh_tutorial_overlay()
 		_restore_default_focus()
 		return
-	menu_modal_title.text = "MENU"
-	menu_modal_body.text = "Turn %d" % engine.turn_number
+	if tutorial_overlay != null:
+		tutorial_overlay.visible = false
+	menu_modal_title.text = "TUTORIAL PAUSED" if is_tutorial_match else "MENU"
+	menu_modal_body.text = ("Online Room %s · Turn %d" % [net_mgr.active_room_code, engine.turn_number]) if is_online_match and net_mgr != null else ("Turn %d" % engine.turn_number)
 	var c_btn := menu_modal.find_child("ConcedeBtn", true, false) as Button
 	if c_btn != null:
 		c_btn.visible = (engine.winner == -1)
+	var rem_m_btn := menu_modal.find_child("RematchBtn", true, false) as Button
+	if rem_m_btn != null:
+		rem_m_btn.visible = not is_online_match
 	menu_modal.visible = true
 	var r_btn := menu_modal.find_child("ResumeBtn", true, false) as Button
 	if r_btn != null:
@@ -3182,9 +3702,14 @@ func _toggle_menu_modal() -> void:
 
 func _show_game_over_modal() -> void:
 	_hide_hover_preview()
+	if tutorial_overlay != null:
+		tutorial_overlay.hide_overlay()
 	var human_won: bool = (engine.winner == HUMAN_IDX)
 	DuelAudio.play(&"victory" if human_won else &"defeat", 0.0, 0.0)
-	menu_modal_title.text = "VICTORY!" if human_won else "DEFEAT"
+	if is_tutorial_match:
+		menu_modal_title.text = "TUTORIAL COMPLETE!" if human_won else "TUTORIAL ENDED"
+	else:
+		menu_modal_title.text = "VICTORY!" if human_won else "DEFEAT"
 	menu_modal_title.add_theme_color_override(
 		"font_color",
 		DuelTheme.ACCENT_PLAYABLE if human_won else DuelTheme.ACCENT_DANGER
@@ -3195,10 +3720,16 @@ func _show_game_over_modal() -> void:
 	var c_btn := menu_modal.find_child("ConcedeBtn", true, false) as Button
 	if c_btn != null:
 		c_btn.visible = false
-	menu_modal.visible = true
 	var rem_btn := menu_modal.find_child("RematchBtn", true, false) as Button
 	if rem_btn != null:
+		rem_btn.visible = not is_online_match
+	menu_modal.visible = true
+	if rem_btn != null and rem_btn.visible:
 		rem_btn.grab_focus()
+	else:
+		var r_btn := menu_modal.find_child("ResumeBtn", true, false) as Button
+		if r_btn != null:
+			r_btn.grab_focus()
 
 
 func _restore_default_focus() -> void:

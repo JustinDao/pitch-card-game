@@ -102,6 +102,67 @@ func start_match(
 	state_changed.emit()
 
 
+func start_tutorial_match() -> void:
+	CardCatalog.ensure_initialized()
+	initial_seed = 4242
+	rng.seed = initial_seed
+
+	players.clear()
+	all_cards.clear()
+	event_log.clear()
+	combat_ctx.clear()
+	last_event.clear()
+	_event_seq = 0
+	winner = -1
+	win_reason = ""
+	turn_number = 1
+	active_player = 0
+	phase = DuelTypes.TurnPhase.MAIN
+	consecutive_empty_turns = 0
+	turn_had_meaningful_action = false
+
+	var h0: HeroDef = CardCatalog.get_hero_def(&"sera")
+	var h1: HeroDef = CardCatalog.get_hero_def(&"kade")
+	var p0_scripted_ids: Array[StringName] = [
+		# Turn 1 hand (4 cards): Channel Volt Uppercut -> Play Arc Capacitor -> Attack Core Slam -> Chamber Haymaker
+		&"volt_uppercut", &"arc_capacitor", &"core_slam", &"haymaker",
+		# Turn 2 draws (4 cards): Guard with Iron Stance -> Channel Reactor Vent -> Signature / Combo finish
+		&"iron_stance", &"reactor_vent", &"knuckle_check", &"guard_breaker",
+		# Remaining deck
+		&"knuckle_check", &"scrap_toss", &"concussive_hook", &"haymaker",
+		&"volt_uppercut", &"arc_capacitor", &"iron_stance", &"reactor_vent",
+		&"guard_breaker", &"core_slam", &"overdrive_meteor", &"stitched_medkit",
+	]
+	var p1_scripted_ids: Array[StringName] = [
+		# Kade Turn 1 hand (used to guard Core Slam on Turn 1) + Turn 2 draws (Smoke Screen + Quickdraw Lunge = single 5-Pwr attack!)
+		&"smoke_screen", &"quickdraw_lunge", &"execution_wire", &"throat_seeker",
+		&"smoke_screen", &"quickdraw_lunge", &"mirage_riposte", &"chem_injector",
+		&"monowire_slash", &"nerve_strike", &"shadow_step", &"venomed_twin_cut",
+		&"toxin_surge", &"neural_tap", &"monowire_slash", &"smoke_screen",
+		&"nerve_strike", &"shadow_step", &"mirage_riposte", &"venomed_twin_cut",
+	]
+
+	var d0: Array[CardInstance] = CardCatalog.build_deck_from_ids(p0_scripted_ids, 0, 1)
+	var d1: Array[CardInstance] = CardCatalog.build_deck_from_ids(p1_scripted_ids, 1, 1 + d0.size())
+
+	var p0 := PlayerState.new(0, h0, d0)
+	var p1 := PlayerState.new(1, h1, d1)
+	p0.hp = 14
+	p0.max_hp = 14
+	p1.hp = 12
+	p1.max_hp = 12
+	players = [p0, p1]
+	all_cards.append_array(d0)
+	all_cards.append_array(d1)
+
+	_draw_up_to_hand_size(0)
+	_draw_up_to_hand_size(1)
+
+	_log("Tutorial Match started: Sera vs Kade.")
+	_log("Turn 1 — Sera's turn.")
+	state_changed.emit()
+
+
 func get_priority_player() -> int:
 	if phase == DuelTypes.TurnPhase.COMBAT_GUARD:
 		return 1 - active_player
@@ -546,7 +607,7 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 				atk_p.actions_remaining += 1
 				_log("%s On-Hit: +1 Action!" % atk_card.def.display_name)
 			_resolve_ops(atk_card, atk_idx, "on_hit")
-		elif StringName(combat_ctx.get("signature_id", &"")) == &"flicker_cut":
+		elif StringName(combat_ctx.get("signature_id", &"")) == &"flicker_cut" and atk_p.hero.signature_flicker_peek:
 			if not atk_p.deck.is_empty():
 				needs_flicker_peek = true
 

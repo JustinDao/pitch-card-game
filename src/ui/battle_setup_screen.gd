@@ -4,10 +4,15 @@ extends Control
 signal back_to_menu_requested
 signal open_deckbuilder_requested(deck_id: String)
 signal start_duel_requested(hero_id: StringName, player_goes_first: bool, rival_hero_id: StringName, deck_card_ids: Array[StringName])
+signal create_online_room_requested(room_code: String, hero_id: StringName, deck_card_ids: Array[StringName])
+signal join_online_room_requested(room_code: String, hero_id: StringName, deck_card_ids: Array[StringName])
+signal cancel_online_room_requested
 
 var selected_deck_id: String = "preset_sera"
 var selected_rival_id: StringName = &"random"
 var turn_order_mode: String = "first" # "first" | "second" | "random"
+var battle_mode: String = "ai" # "ai" | "online"
+var active_room_code: String = ""
 
 var back_btn: Button
 var deck_list_vbox: VBoxContainer
@@ -19,6 +24,17 @@ var preview_pills_row: HBoxContainer
 var preview_sig_lbl: RichTextLabel
 var preview_curve_lbl: Label
 var preview_edit_btn: Button
+var mode_btns: Dictionary = {}
+var ai_mode_vbox: VBoxContainer
+var online_mode_panel: PanelContainer
+var online_create_btn: Button
+var online_code_box: PanelContainer
+var online_code_lbl: Label
+var online_copy_btn: Button
+var online_cancel_btn: Button
+var online_join_input: LineEdit
+var online_join_btn: Button
+var online_status_lbl: Label
 var rival_btns: Dictionary = {}
 var order_btns: Dictionary = {}
 var start_duel_btn: Button
@@ -31,13 +47,16 @@ func _ready() -> void:
 
 
 func focus_default() -> void:
-	if start_duel_btn != null and not start_duel_btn.disabled and start_duel_btn.is_visible_in_tree():
+	if battle_mode == "online" and online_create_btn != null and not online_create_btn.disabled and online_create_btn.is_visible_in_tree():
+		online_create_btn.grab_focus()
+	elif start_duel_btn != null and not start_duel_btn.disabled and start_duel_btn.is_visible_in_tree():
 		start_duel_btn.grab_focus()
 	elif back_btn != null and back_btn.is_visible_in_tree():
 		back_btn.grab_focus()
 
 
 func refresh_decks(preselect_deck_id: String = "") -> void:
+	set_online_status("Ready to create or join a 4-letter room.", false, "")
 	CardCatalog.ensure_initialized()
 	var all_decks: Array[Dictionary] = DeckStore.get_all_decks()
 	if not preselect_deck_id.is_empty():
@@ -207,10 +226,35 @@ func _build_ui() -> void:
 	preview_edit_btn.pressed.connect(func() -> void: open_deckbuilder_requested.emit(selected_deck_id))
 	edit_row.add_child(preview_edit_btn)
 
-	# 2. Opponent Hero Picker
+	# 2. Battle Mode Toggle (VS AI | Online 1v1)
+	var mode_row := HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 8)
+	right_col.add_child(mode_row)
+
+	mode_btns.clear()
+	for m_opt: Dictionary in [
+		{"id": "ai", "label": "VS AI"},
+		{"id": "online", "label": "Online 1v1 (Room Code)"},
+	]:
+		var mid: String = String(m_opt["id"])
+		var mb := Button.new()
+		mb.name = "ModeBtn_%s" % mid
+		mb.text = String(m_opt["label"])
+		mb.custom_minimum_size = Vector2(0, 38)
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.pressed.connect(func() -> void: _set_battle_mode(mid))
+		mode_row.add_child(mb)
+		mode_btns[mid] = mb
+
+	# 3A. AI Mode Controls (Opponent + Turn Order + Start Duel)
+	ai_mode_vbox = VBoxContainer.new()
+	ai_mode_vbox.add_theme_constant_override("separation", 12)
+	right_col.add_child(ai_mode_vbox)
+
+	# Opponent Hero Picker
 	var opp_panel := PanelContainer.new()
 	opp_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 12))
-	right_col.add_child(opp_panel)
+	ai_mode_vbox.add_child(opp_panel)
 
 	var opp_vb := VBoxContainer.new()
 	opp_vb.add_theme_constant_override("separation", 8)
@@ -243,10 +287,10 @@ func _build_ui() -> void:
 		rival_btns[rid] = rb
 	_set_rival(&"random")
 
-	# 3. Turn Order Picker
+	# Turn Order Picker
 	var ord_panel := PanelContainer.new()
 	ord_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 12))
-	right_col.add_child(ord_panel)
+	ai_mode_vbox.add_child(ord_panel)
 
 	var ord_vb := VBoxContainer.new()
 	ord_vb.add_theme_constant_override("separation", 8)
@@ -277,7 +321,7 @@ func _build_ui() -> void:
 		order_btns[oid] = ob
 	_set_turn_order("first")
 
-	# 4. START DUEL CTA
+	# START DUEL CTA
 	start_duel_btn = Button.new()
 	start_duel_btn.name = "StartDuelBtn"
 	start_duel_btn.text = "⚔   START DUEL"
@@ -287,7 +331,102 @@ func _build_ui() -> void:
 	start_duel_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#1b4f3d"), DuelTheme.ACCENT_PLAYABLE.lightened(0.2), 2, 10, 10))
 	start_duel_btn.add_theme_stylebox_override("focus", DuelTheme.make_box(Color("#1b4f3d"), DuelTheme.ACCENT_GOLD, 2, 10, 10))
 	start_duel_btn.pressed.connect(_on_start_duel_pressed)
-	right_col.add_child(start_duel_btn)
+	ai_mode_vbox.add_child(start_duel_btn)
+
+	# 3B. Online 1v1 Room Code Panel
+	online_mode_panel = PanelContainer.new()
+	online_mode_panel.visible = false
+	online_mode_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_BRASS, 2, 10, 14))
+	right_col.add_child(online_mode_panel)
+
+	var on_vb := VBoxContainer.new()
+	on_vb.add_theme_constant_override("separation", 10)
+	online_mode_panel.add_child(on_vb)
+
+	var on_hdr := Label.new()
+	on_hdr.text = "ONLINE 1V1 — 4-LETTER ROOM CODE"
+	on_hdr.add_theme_font_size_override("font_size", 14)
+	on_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	on_vb.add_child(on_hdr)
+
+	online_create_btn = Button.new()
+	online_create_btn.name = "CreateRoomBtn"
+	online_create_btn.text = "✦   CREATE ROOM"
+	online_create_btn.custom_minimum_size = Vector2(0, 46)
+	online_create_btn.add_theme_font_size_override("font_size", 17)
+	online_create_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#12362a"), DuelTheme.ACCENT_PLAYABLE, 2, 10, 8))
+	online_create_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#1b4f3d"), DuelTheme.ACCENT_PLAYABLE.lightened(0.2), 2, 10, 8))
+	online_create_btn.pressed.connect(_on_create_room_pressed)
+	on_vb.add_child(online_create_btn)
+
+	online_code_box = PanelContainer.new()
+	online_code_box.visible = false
+	online_code_box.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1324"), DuelTheme.ACCENT_GOLD, 2, 8, 10))
+	on_vb.add_child(online_code_box)
+
+	var code_row := HBoxContainer.new()
+	code_row.add_theme_constant_override("separation", 10)
+	online_code_box.add_child(code_row)
+
+	online_code_lbl = Label.new()
+	online_code_lbl.text = "----"
+	online_code_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	online_code_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if disp_f != null:
+		online_code_lbl.add_theme_font_override("font", disp_f)
+	online_code_lbl.add_theme_font_size_override("font_size", 28)
+	online_code_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	code_row.add_child(online_code_lbl)
+
+	online_copy_btn = Button.new()
+	online_copy_btn.text = "Copy"
+	online_copy_btn.custom_minimum_size = Vector2(72, 36)
+	online_copy_btn.pressed.connect(_on_copy_room_code_pressed)
+	code_row.add_child(online_copy_btn)
+
+	online_cancel_btn = Button.new()
+	online_cancel_btn.text = "Cancel"
+	online_cancel_btn.custom_minimum_size = Vector2(76, 36)
+	online_cancel_btn.pressed.connect(func() -> void: cancel_online_room_requested.emit())
+	code_row.add_child(online_cancel_btn)
+
+	var join_row := HBoxContainer.new()
+	join_row.add_theme_constant_override("separation", 8)
+	on_vb.add_child(join_row)
+
+	online_join_input = LineEdit.new()
+	online_join_input.name = "JoinRoomInput"
+	online_join_input.placeholder_text = "Enter 4-letter code..."
+	online_join_input.max_length = 4
+	online_join_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	online_join_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	online_join_input.custom_minimum_size = Vector2(0, 42)
+	online_join_input.add_theme_font_size_override("font_size", 18)
+	online_join_input.text_changed.connect(func(new_t: String) -> void:
+		var up: String = new_t.to_upper()
+		if up != new_t:
+			var caret: int = online_join_input.caret_column
+			online_join_input.text = up
+			online_join_input.caret_column = caret
+	)
+	online_join_input.text_submitted.connect(func(_t: String) -> void: _on_join_room_pressed())
+	join_row.add_child(online_join_input)
+
+	online_join_btn = Button.new()
+	online_join_btn.name = "JoinRoomBtn"
+	online_join_btn.text = "Join Room"
+	online_join_btn.custom_minimum_size = Vector2(124, 42)
+	online_join_btn.pressed.connect(_on_join_room_pressed)
+	join_row.add_child(online_join_btn)
+
+	online_status_lbl = Label.new()
+	online_status_lbl.text = "Ready to create or join a 4-letter room."
+	online_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	online_status_lbl.add_theme_font_size_override("font_size", 13)
+	online_status_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	on_vb.add_child(online_status_lbl)
+
+	_set_battle_mode("ai")
 
 
 func _rebuild_deck_list(all_decks: Array[Dictionary]) -> void:
@@ -430,7 +569,88 @@ func _refresh_preview() -> void:
 		int(pitches[0]), int(pitches[1]), int(pitches[2])
 	]
 	preview_edit_btn.text = "✦ Clone Deck" if is_preset else "✦ Edit Deck"
-	start_duel_btn.disabled = not bool(val["valid"])
+	var valid_deck: bool = bool(val["valid"])
+	start_duel_btn.disabled = not valid_deck
+	if online_create_btn != null:
+		online_create_btn.disabled = not valid_deck
+	if online_join_btn != null:
+		online_join_btn.disabled = not valid_deck
+
+
+func _set_battle_mode(mode: String) -> void:
+	if battle_mode == "online" and mode != "online" and not active_room_code.is_empty():
+		cancel_online_room_requested.emit()
+	battle_mode = mode
+	if ai_mode_vbox != null:
+		ai_mode_vbox.visible = (mode == "ai")
+	if online_mode_panel != null:
+		online_mode_panel.visible = (mode == "online")
+	var labels: Dictionary = {"ai": "VS AI", "online": "Online 1v1 (Room Code)"}
+	for k: Variant in mode_btns.keys():
+		var b: Button = mode_btns[k] as Button
+		if b == null:
+			continue
+		var ks: String = String(k)
+		var sel: bool = (ks == mode)
+		b.text = ("✓ " + String(labels[ks])) if sel else String(labels[ks])
+		if sel:
+			b.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#19253d"), DuelTheme.ACCENT_GOLD, 2, 8, 6))
+			b.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+		else:
+			b.remove_theme_stylebox_override("normal")
+			b.remove_theme_color_override("font_color")
+
+
+func set_online_status(msg: String, is_error: bool = false, room_code: String = "") -> void:
+	active_room_code = room_code
+	if online_status_lbl != null:
+		online_status_lbl.text = msg
+		online_status_lbl.add_theme_color_override(
+			"font_color",
+			DuelTheme.ACCENT_DANGER if is_error else (DuelTheme.ACCENT_PLAYABLE if not room_code.is_empty() else DuelTheme.TEXT_MUTED)
+		)
+	if online_code_box != null:
+		online_code_box.visible = not room_code.is_empty()
+	if online_code_lbl != null and not room_code.is_empty():
+		var spaced: String = ""
+		for i: int in range(room_code.length()):
+			if i > 0:
+				spaced += " "
+			spaced += room_code[i]
+		online_code_lbl.text = spaced
+	if online_copy_btn != null:
+		online_copy_btn.text = "Copy"
+
+
+func _on_create_room_pressed() -> void:
+	var d: Dictionary = DeckStore.get_deck_by_id(selected_deck_id)
+	if d.is_empty():
+		return
+	var hid: StringName = StringName(String(d.get("hero_id", "sera")))
+	var cids: Array[StringName] = _to_string_name_array(d.get("card_ids", []))
+	var code: String = DuelNetwork.generate_room_code()
+	create_online_room_requested.emit(code, hid, cids)
+
+
+func _on_join_room_pressed() -> void:
+	var d: Dictionary = DeckStore.get_deck_by_id(selected_deck_id)
+	if d.is_empty():
+		return
+	var code: String = online_join_input.text.strip_edges().to_upper() if online_join_input != null else ""
+	if code.length() != 4:
+		set_online_status("Enter a 4-letter room code first.", true, "")
+		return
+	var hid: StringName = StringName(String(d.get("hero_id", "sera")))
+	var cids: Array[StringName] = _to_string_name_array(d.get("card_ids", []))
+	join_online_room_requested.emit(code, hid, cids)
+
+
+func _on_copy_room_code_pressed() -> void:
+	if active_room_code.is_empty():
+		return
+	DisplayServer.clipboard_set(active_room_code)
+	if online_copy_btn != null:
+		online_copy_btn.text = "Copied!"
 
 
 func _set_rival(rid: StringName) -> void:
@@ -493,7 +713,7 @@ func _hero_color(hid: StringName) -> Color:
 
 
 func _load_portrait(hid: StringName) -> Texture2D:
-	var path: String = "res://assets/portraits/%s.png" % String(hid)
-	if ResourceLoader.exists(path):
-		return load(path) as Texture2D
+	var h: HeroDef = CardCatalog.get_hero_def(hid)
+	if h != null and not h.portrait_path.is_empty():
+		return CardWidget.get_card_art_texture(h.portrait_path)
 	return null
