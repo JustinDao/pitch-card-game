@@ -281,15 +281,48 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	pitch_strip.add_theme_stylebox_override("panel", strip_sb)
 	root_vbox.add_child(pitch_strip)
 
-	# 1. Top Header: Cost Orb | Card Name | [Pitch Pips + Channel Value]
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 5)
-	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_row.mouse_filter = Control.MOUSE_FILTER_PASS
-	root_vbox.add_child(top_row)
+	# 1. Full-Width Title Row (above icons so long card names never clip)
+	var disp_f: Font = DuelTheme.get_display_font()
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 4)
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	root_vbox.add_child(title_row)
+
+	var title_lbl := Label.new()
+	title_lbl.text = card.def.display_name
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.clip_text = true
+	if disp_f != null:
+		title_lbl.add_theme_font_override("font", disp_f)
+	var name_len: int = card.def.display_name.length()
+	var base_title_sz: float = 14.0
+	if name_len >= 19:
+		base_title_sz = 12.0
+	elif name_len >= 16:
+		base_title_sz = 13.0
+	title_lbl.add_theme_font_size_override("font_size", maxi(10, int(roundf(base_title_sz * compact_scale))))
+	title_lbl.add_theme_color_override("font_color", Color.WHITE)
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(title_lbl)
+
+	if card.overclock_stacks > 0:
+		var oc_lbl := Label.new()
+		oc_lbl.text = "⚡+%d" % card.overclock_stacks
+		oc_lbl.add_theme_font_size_override("font_size", maxi(9, int(roundf(10.5 * compact_scale))))
+		oc_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+		oc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_child(oc_lbl)
+
+	# 2. Resource & Style Strip: Cost Orb | Style · Type | [Charge Pips + Value]
+	var sub_row := HBoxContainer.new()
+	sub_row.add_theme_constant_override("separation", 3)
+	sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_vbox.add_child(sub_row)
 
 	var cost_badge := PanelContainer.new()
-	var orb_sz: float = maxf(20.0, roundf(24.0 * compact_scale))
+	var orb_sz: float = maxf(18.0, roundf(21.0 * compact_scale))
 	cost_badge.custom_minimum_size = Vector2(orb_sz, orb_sz)
 	var orb_bg: Color
 	var orb_border: Color
@@ -311,51 +344,20 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		DuelTheme.make_box(orb_bg, orb_border, 2, int(roundf(orb_sz * 0.5)), 0)
 	)
 	cost_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var disp_f: Font = DuelTheme.get_display_font()
 	var cost_lbl := Label.new()
 	cost_lbl.text = "%d" % effective_cost
 	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if disp_f != null:
 		cost_lbl.add_theme_font_override("font", disp_f)
-	cost_lbl.add_theme_font_size_override("font_size", maxi(12, int(roundf(15.0 * compact_scale))))
+	cost_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(13.0 * compact_scale))))
 	cost_lbl.add_theme_color_override("font_color", Color.WHITE)
 	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost_badge.add_child(cost_lbl)
-	top_row.add_child(cost_badge)
+	sub_row.add_child(cost_badge)
 
-	var title_lbl := Label.new()
-	title_lbl.text = card.def.display_name
-	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_lbl.clip_text = true
-	if disp_f != null:
-		title_lbl.add_theme_font_override("font", disp_f)
-	title_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(13.5 * compact_scale))) if compact_scale < 0.95 else 14)
-	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_row.add_child(title_lbl)
-
-	var chg_badge := PanelContainer.new()
-	var chg_sb := DuelTheme.make_box(pitch_bg, pitch_col, 1, 9, 2)
-	chg_sb.content_margin_left = 5.0
-	chg_sb.content_margin_right = 5.0
-	chg_badge.add_theme_stylebox_override("panel", chg_sb)
-	chg_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var chg_lbl := Label.new()
-	chg_lbl.text = "%s +%d" % [pips, card.def.charge]
-	chg_lbl.add_theme_font_size_override("font_size", maxi(9, int(roundf(11.0 * compact_scale))))
-	chg_lbl.add_theme_color_override("font_color", pitch_txt_col)
-	chg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chg_badge.add_child(chg_lbl)
-	top_row.add_child(chg_badge)
-
-	# 2. Syndicate Style Crest + Card Type Icon Strip + Overclock Badge
-	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 4)
-	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_vbox.add_child(sub_row)
-
-	var sub_font_sz: int = maxi(9, int(roundf(11.0 * compact_scale)))
-	var icon_sz: float = maxf(10.0, roundf(13.5 * compact_scale))
+	var sub_font_sz: int = maxi(8, int(roundf(10.0 * compact_scale)))
+	var icon_sz: float = maxf(10.0, roundf(12.5 * compact_scale))
 
 	sub_row.add_child(DuelIcon.make_style(card.def.style, icon_sz))
 	var style_lbl := Label.new()
@@ -385,12 +387,19 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	sub_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sub_row.add_child(sub_spacer)
 
-	if card.overclock_stacks > 0:
-		var oc_lbl := Label.new()
-		oc_lbl.text = "⚡ OC +%d" % card.overclock_stacks
-		oc_lbl.add_theme_font_size_override("font_size", sub_font_sz)
-		oc_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-		sub_row.add_child(oc_lbl)
+	var chg_badge := PanelContainer.new()
+	var chg_sb := DuelTheme.make_box(pitch_bg, pitch_col, 1, 8, 1)
+	chg_sb.content_margin_left = 4.0
+	chg_sb.content_margin_right = 4.0
+	chg_badge.add_theme_stylebox_override("panel", chg_sb)
+	chg_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var chg_lbl := Label.new()
+	chg_lbl.text = "%s +%d" % [pips, card.def.charge]
+	chg_lbl.add_theme_font_size_override("font_size", maxi(8, int(roundf(10.0 * compact_scale))))
+	chg_lbl.add_theme_color_override("font_color", pitch_txt_col)
+	chg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chg_badge.add_child(chg_lbl)
+	sub_row.add_child(chg_badge)
 
 	# 3. Widescreen Art Plate (512x288 Painterly Texture with Vector Emblem Fallback + Foil Shader)
 	var art_h: float = roundf(78.0 * compact_scale)
@@ -487,7 +496,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	rules_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var formatted_rules: String = DuelIcon.format_syndicate_bbcode(card.def.rules_text, rules_icon_sz, true)
 	if card.def.grants_action:
-		var act_prefix: String = "[color=#6ee7b7]⚡ +1 Action[/color]"
+		var act_prefix: String = "[color=#6ee7b7]⚡ Chain[/color]"
 		formatted_rules = (act_prefix + "\n" + formatted_rules) if not formatted_rules.is_empty() else act_prefix
 	rules_rtl.text = formatted_rules
 	body_panel.add_child(rules_rtl)
@@ -570,6 +579,22 @@ func _rebuild_visuals(compact_scale: float) -> void:
 			channel_btn.icon = DuelIcon.get_style_texture(card.def.style, 14)
 			channel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			channel_btn.add_theme_font_size_override("font_size", 12)
+			var chan_norm := DuelTheme.make_box(pitch_bg, pitch_col.darkened(0.12), 1, 7, 4)
+			chan_norm.content_margin_left = 6.0
+			chan_norm.content_margin_right = 6.0
+			var chan_hov := DuelTheme.make_box(pitch_bg.lightened(0.16), pitch_col, 2, 7, 4)
+			chan_hov.content_margin_left = 6.0
+			chan_hov.content_margin_right = 6.0
+			var chan_prs := DuelTheme.make_box(pitch_bg.darkened(0.12), pitch_col, 1, 7, 4)
+			chan_prs.content_margin_left = 6.0
+			chan_prs.content_margin_right = 6.0
+			channel_btn.add_theme_stylebox_override("normal", chan_norm)
+			channel_btn.add_theme_stylebox_override("hover", chan_hov)
+			channel_btn.add_theme_stylebox_override("pressed", chan_prs)
+			channel_btn.add_theme_stylebox_override("focus", chan_hov)
+			channel_btn.add_theme_color_override("font_color", pitch_txt_col)
+			channel_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+			channel_btn.add_theme_color_override("font_pressed_color", pitch_txt_col)
 			channel_btn.pressed.connect(func() -> void: channel_clicked.emit(card.uid))
 			act_row.add_child(channel_btn)
 

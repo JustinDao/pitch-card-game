@@ -1052,7 +1052,7 @@ static func _register_heroes() -> void:
 	kade.signature_power = 1
 	kade.signature_grants_action = true
 	kade.signature_flicker_peek = false
-	kade.signature_text = "⚡ +1 Action · Cost 1 (1/turn): 1 Power Attack. On-Hit: Next Attack +1 Power."
+	kade.signature_text = "⚡ Chain · Cost 1 (1/turn): 1 Power Attack. On-Hit: Next Attack +1 Power."
 	kade.starter_card_ids = [
 		&"monowire_slash",
 		&"nerve_strike",

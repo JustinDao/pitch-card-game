@@ -611,7 +611,7 @@ func submit_guard(defender_idx: int, hand_uids: Array[int], use_chamber: bool) -
 		if atk_card != null:
 			if atk_card.def.on_hit_grants_action:
 				atk_p.actions_remaining += 1
-				_log("%s On-Hit: +1 Action!" % atk_card.def.display_name)
+				_log("%s On-Hit: Chain (+1 Action)!" % atk_card.def.display_name)
 			_resolve_ops(atk_card, atk_idx, "on_hit")
 		elif StringName(combat_ctx.get("signature_id", &"")) == &"flicker_cut":
 			atk_p.next_attack_bonus_power += 1

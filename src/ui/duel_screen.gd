@@ -589,7 +589,7 @@ func _refresh_tutorial_overlay() -> void:
 			tutorial_overlay.show_step(
 				"STEP 1 / 7",
 				"ACTIONS & +1 ACTION",
-				"You get 1 Action per turn. Playing a card normally spends it, but cards marked ⚡ +1 Action (some Techniques and some Attacks) refund your Action so you can chain combos! Click Arc Capacitor (0 Cost) to buff your next Attack (+1 Power).",
+				"You get 1 Action per turn. Playing a card normally spends it, but cards marked ⚡ Chain (some Techniques and some Attacks) refund your Action so you can chain combos! Click Arc Capacitor (0 Cost) to buff your next Attack (+1 Power).",
 				cap_cw,
 				true
 			)
@@ -2036,8 +2036,8 @@ func _show_signature_hover_preview() -> void:
 	var title_txt: String = "%s  ·  Cost %d  ·  %d PWR" % [h.signature_name, eff_cost, eff_pwr]
 	var body_parts: Array[String] = []
 	if h.signature_grants_action:
-		body_parts.append("[color=#34d399]⚡ +1 Action[/color]")
-	body_parts.append(h.signature_text.replace("⚡ +1 Action · ", ""))
+		body_parts.append("[color=#34d399]⚡ Chain[/color] [color=#94a3b8](+1 Action)[/color]")
+	body_parts.append(h.signature_text.replace("⚡ Chain · ", ""))
 	if human.signature_used_this_turn:
 		body_parts.append("[color=#f87171]Already used this turn.[/color]")
 
@@ -2235,41 +2235,88 @@ func _make_framed_portrait(sz: Vector2, border_col: Color, with_shader: bool = f
 func _make_signature_plaque(hero: HeroDef, atk_name: String, atk_pwr: int, sz: Vector2) -> PanelContainer:
 	var plaque := PanelContainer.new()
 	plaque.custom_minimum_size = sz
+	plaque.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plaque.clip_contents = true
-	plaque.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#141b2c"), hero.accent_color, 2, 9, 6))
+	plaque.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#141b2c"), hero.accent_color, 2, 10, 7))
 
 	var vb := VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 4)
+	vb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	vb.add_theme_constant_override("separation", 5)
 	plaque.add_child(vb)
 
+	# 1. Header: Signature Badge + Style Icon + Power
 	var hdr := HBoxContainer.new()
 	hdr.alignment = BoxContainer.ALIGNMENT_CENTER
 	hdr.add_theme_constant_override("separation", 5)
 	vb.add_child(hdr)
-	hdr.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 15.0))
-	hdr.add_child(DuelIcon.make_style(hero.primary_style, 14.0))
+	hdr.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 14.0))
+	hdr.add_child(DuelIcon.make_style(hero.primary_style, 13.0))
 	var tag := Label.new()
 	tag.text = "SIGNATURE"
-	tag.add_theme_font_size_override("font_size", 11)
+	tag.add_theme_font_size_override("font_size", 10)
 	tag.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	hdr.add_child(tag)
 
+	var hdr_sp := Control.new()
+	hdr_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(hdr_sp)
+
+	var pwr_lbl := Label.new()
+	pwr_lbl.text = "%d PWR" % atk_pwr
+	var disp_f: Font = DuelTheme.get_display_font()
+	if disp_f != null:
+		pwr_lbl.add_theme_font_override("font", disp_f)
+	pwr_lbl.add_theme_font_size_override("font_size", 12)
+	pwr_lbl.add_theme_color_override("font_color", Color("#fb923c"))
+	hdr.add_child(pwr_lbl)
+
+	# 2. Title
+	var sn := Label.new()
+	sn.text = atk_name
+	sn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if disp_f != null:
+		sn.add_theme_font_override("font", disp_f)
+	sn.add_theme_font_size_override("font_size", 13)
+	sn.add_theme_color_override("font_color", Color.WHITE)
+	vb.add_child(sn)
+
+	# 3. Art Plate
 	var sig_tex: Texture2D = CardWidget.get_card_art_texture(hero.signature_art_path)
 	if sig_tex != null:
+		var art_frame := PanelContainer.new()
+		art_frame.clip_contents = true
+		art_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b101b"), hero.accent_color.darkened(0.15), 1, 6, 0))
 		var tr := TextureRect.new()
-		tr.custom_minimum_size = Vector2(0.0, maxf(40.0, sz.y - 52.0))
+		tr.custom_minimum_size = Vector2(0.0, 60.0)
 		tr.texture = sig_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		vb.add_child(tr)
+		art_frame.add_child(tr)
+		vb.add_child(art_frame)
 
-	var sn := Label.new()
-	sn.text = "%s (%d PWR)" % [atk_name, atk_pwr]
-	sn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sn.add_theme_font_size_override("font_size", 13)
-	sn.add_theme_color_override("font_color", DuelTheme.TEXT_PRIMARY)
-	vb.add_child(sn)
+	# 4. Rules Box (explicit width + fixed height so RichTextLabel never inflates vertically)
+	var body_panel := PanelContainer.new()
+	body_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1220"), Color("#1e2b45"), 1, 6, 5))
+	vb.add_child(body_panel)
+
+	var rules_rtl := RichTextLabel.new()
+	rules_rtl.bbcode_enabled = true
+	rules_rtl.fit_content = false
+	rules_rtl.scroll_active = false
+	rules_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rules_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rules_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rules_rtl.custom_minimum_size = Vector2(maxf(140.0, sz.x - 28.0), 56.0)
+	rules_rtl.add_theme_font_size_override("normal_font_size", 11)
+	rules_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
+	var clean_sig_txt: String = hero.signature_text.replace("⚡ Chain · ", "")
+	var formatted_sig: String = DuelIcon.format_syndicate_bbcode(clean_sig_txt, 12, true)
+	if hero.signature_grants_action:
+		formatted_sig = "[color=#6ee7b7]⚡ Chain[/color]\n" + formatted_sig
+	rules_rtl.text = formatted_sig
+	body_panel.add_child(rules_rtl)
+
 	return plaque
 
 
@@ -2494,6 +2541,15 @@ func _refresh_ui() -> void:
 		rival.hp, rival.max_hp, rival.shield
 	)
 	_clear_children(opp_pills_box)
+	var rival_chg: int = rival.total_charge()
+	if rival_chg > 0 or engine.active_player == AI_IDX:
+		var chg_border: Color = Color("#22d3ee") if rival_chg > 0 else Color("#26334d")
+		var chg_txt_c: Color = Color("#67e8f9") if rival_chg > 0 else DuelTheme.TEXT_MUTED
+		opp_pills_box.add_child(_make_hud_chip("⚡ %d Chg" % rival_chg, chg_border, chg_txt_c))
+	if engine.active_player == AI_IDX:
+		var act_border: Color = Color("#34d399") if rival.actions_remaining > 0 else Color("#26334d")
+		var act_txt_c: Color = Color("#6ee7b7") if rival.actions_remaining > 0 else DuelTheme.TEXT_MUTED
+		opp_pills_box.add_child(_make_hud_chip("Act %d" % rival.actions_remaining, act_border, act_txt_c))
 	opp_pills_box.add_child(_make_hud_chip("Hand %d" % rival.hand.size(), Color("#2c3c5e"), DuelTheme.TEXT_PRIMARY))
 	opp_pills_box.add_child(_make_hud_chip("Deck %d" % rival.deck.size(), Color("#26334d"), DuelTheme.TEXT_MUTED))
 	if rival.chamber != null:
@@ -2686,15 +2742,15 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 			if atk_card != null:
 				var atk_cw := CardWidget.new()
-				atk_cw.setup(atk_card, atk_card.get_base_cost(), false, false, false, false, false, false, 0.84, false)
+				atk_cw.setup(atk_card, atk_card.get_base_cost(), false, false, false, false, false, false, 1.0, false)
 				_wire_card_hover(atk_cw, atk_card)
 				var do_lunge: bool = (not fast_ai and _last_animated_combat_card_uid != atk_card.uid)
 				if do_lunge:
 					_last_animated_combat_card_uid = atk_card.uid
 				clash_row.add_child(_wrap_animated_slot(atk_cw, atk_cw.custom_minimum_size, Vector2(-34.0, 0.0), Vector2(14.0, 0.0), do_lunge))
 			else:
-				var sig_plaque: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(184, 108))
-				clash_row.add_child(_wrap_animated_slot(sig_plaque, Vector2(184, 108), Vector2(-30.0, 0.0), Vector2(12.0, 0.0), not fast_ai))
+				var sig_plaque: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(192, 272))
+				clash_row.add_child(_wrap_animated_slot(sig_plaque, sig_plaque.custom_minimum_size, Vector2(-30.0, 0.0), Vector2(12.0, 0.0), not fast_ai))
 
 			var vs_lbl := Label.new()
 			vs_lbl.text = "▶"
@@ -2855,11 +2911,13 @@ func _wrap_animated_slot(
 	strike_offset: Vector2,
 	animate: bool
 ) -> Control:
+	var min_sz: Vector2 = ctrl.get_combined_minimum_size()
+	var final_sz := Vector2(maxf(slot_size.x, min_sz.x), maxf(slot_size.y, min_sz.y))
 	var slot := Control.new()
-	slot.custom_minimum_size = slot_size
+	slot.custom_minimum_size = final_sz
 	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
-	ctrl.size = slot_size
+	ctrl.size = final_sz
 	slot.add_child(ctrl)
 	if animate and is_inside_tree():
 		ctrl.position = start_offset
@@ -2922,12 +2980,12 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 
 		if atk_card != null:
 			var acw := CardWidget.new()
-			acw.setup(atk_card, atk_card.get_base_cost(), false, false, false, false, false, false, 0.76, false)
+			acw.setup(atk_card, atk_card.get_base_cost(), false, false, false, false, false, false, 1.0, false)
 			_wire_card_hover(acw, atk_card)
 			clash.add_child(_wrap_animated_slot(acw, acw.custom_minimum_size, Vector2(-36.0, 0.0), Vector2(16.0, 0.0), should_anim))
 		else:
-			var sig_box: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(168, 100))
-			clash.add_child(_wrap_animated_slot(sig_box, Vector2(168, 100), Vector2(-30.0, 0.0), Vector2(14.0, 0.0), should_anim))
+			var sig_box: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(192, 272))
+			clash.add_child(_wrap_animated_slot(sig_box, sig_box.custom_minimum_size, Vector2(-30.0, 0.0), Vector2(14.0, 0.0), should_anim))
 
 		# 2. Central Clash Outcome Badge
 		var badge := PanelContainer.new()
@@ -2978,7 +3036,7 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 			no_g.add_child(nl)
 			clash.add_child(no_g)
 		else:
-			var g_scale: float = 0.74 if all_guards.size() == 1 else 0.66
+			var g_scale: float = 1.0 if all_guards.size() <= 2 else 0.88
 			var shown_g: int = mini(3, all_guards.size())
 			for gi: int in range(shown_g):
 				var gc_inst: CardInstance = all_guards[gi]
@@ -3018,7 +3076,7 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 		trow.add_child(aport["box"] as PanelContainer)
 
 		var tcw := CardWidget.new()
-		tcw.setup(t_card, t_card.get_base_cost(), false, false, false, false, false, false, 0.80, false)
+		tcw.setup(t_card, t_card.get_base_cost(), false, false, false, false, false, false, 1.0, false)
 		_wire_card_hover(tcw, t_card)
 		trow.add_child(_wrap_animated_slot(tcw, tcw.custom_minimum_size, Vector2(0.0, 24.0), Vector2(0.0, -6.0), should_anim))
 		return true
@@ -3048,7 +3106,7 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 		crow.add_child(cport["box"] as PanelContainer)
 
 		var ccw := CardWidget.new()
-		ccw.setup(ch_c, ch_c.get_base_cost(), false, false, false, false, false, false, 0.78, false)
+		ccw.setup(ch_c, ch_c.get_base_cost(), false, false, false, false, false, false, 1.0, false)
 		_wire_card_hover(ccw, ch_c)
 		crow.add_child(_wrap_animated_slot(ccw, ccw.custom_minimum_size, Vector2(0.0, -22.0), Vector2(0.0, 4.0), should_anim))
 

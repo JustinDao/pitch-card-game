@@ -186,6 +186,12 @@ static func get_card_keyword_reminders(def: CardDef) -> Array[Dictionary]:
 	if def == null:
 		return out
 	var txt: String = def.rules_text
+	if def.grants_action or def.sync_grants_action:
+		out.append({
+			"title": "Chain",
+			"color": Color("#6ee7b7"),
+			"body": "Gain +1 Action after this card resolves.",
+		})
 	if def.sync_style != DuelTypes.Style.COMMON:
 		var sname: String = DuelTypes.style_name(def.sync_style)
 		out.append({

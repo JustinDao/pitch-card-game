@@ -464,8 +464,8 @@ func _build_editor_view(parent: Control) -> void:
 
 	ed_search_input = LineEdit.new()
 	ed_search_input.name = "DeckSearchInput"
-	ed_search_input.placeholder_text = "Search (e.g. pwr:>2 cost:0 grd:>=3 +action)"
-	ed_search_input.tooltip_text = "Scryfall-style search:\n• Numeric: pwr:>2  cost:<=1  grd:3  ch:>=2\n• Type/Style: t:atk  t:tech  s:hex  s:common\n• Keywords: +action  is:overclock  is:sync  is:chamber  is:counter  is:revenge\n• Text: o:shield  o:\"draw 2\"  • Negate with - (e.g. -t:tech)"
+	ed_search_input.placeholder_text = "Search (e.g. pwr:>2 cost:0 grd:>=3 is:chain)"
+	ed_search_input.tooltip_text = "Scryfall-style search:\n• Numeric: pwr:>2  cost:<=1  grd:3  ch:>=2\n• Type/Style: t:atk  t:tech  s:hex  s:null  s:common\n• Keywords: is:chain  is:overclock  is:sync  is:chamber  is:counter  is:revenge\n• Text: o:shield  o:\"draw 2\"  • Negate with - (e.g. -t:tech)"
 	ed_search_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ed_search_input.custom_minimum_size = Vector2(210, 32)
 	ed_search_input.add_theme_font_size_override("font_size", 13)
@@ -911,7 +911,7 @@ static func _tokenize_query(query: String) -> Array[String]:
 
 static func _eval_query_token(cdef: CardDef, tok: String) -> bool:
 	var low: String = tok.to_lower()
-	if low == "+action" or low == "+1action":
+	if low == "chain" or low == "+action" or low == "+1action":
 		return cdef.grants_action or cdef.sync_grants_action
 
 	# Check for operator separator: ":", ">=", "<=", "!=", ">", "<", "="
@@ -976,7 +976,7 @@ static func _eval_query_token(cdef: CardDef, tok: String) -> bool:
 				return cdef.rules_text.to_lower().contains(val)
 			"is", "kw", "keyword":
 				match val:
-					"action", "+action", "goagain":
+					"chain", "action", "+action", "goagain":
 						return cdef.grants_action or cdef.sync_grants_action
 					"overclock", "oc":
 						return cdef.has_overclock()
@@ -1007,7 +1007,7 @@ static func _eval_query_token(cdef: CardDef, tok: String) -> bool:
 		cdef.rules_text.to_lower(),
 		DuelTypes.style_name(cdef.style).to_lower(),
 		"attack" if cdef.card_type == DuelTypes.CardType.ATTACK else "technique",
-		"+1 action" if (cdef.grants_action or cdef.sync_grants_action) else "",
+		"chain +1 action" if (cdef.grants_action or cdef.sync_grants_action) else "",
 	]
 	return haystack.contains(low)
 

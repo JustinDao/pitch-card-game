@@ -6,10 +6,10 @@ description: Card design, power-curve, terminology, visual hierarchy, and Syndic
 # Card Design Principles (20-HP Tactical Baseline)
 
 ## 1. Core Resource & Value Economy (20-HP, 1-Action Baseline)
-- **Action Economy (`1 Action` per turn + `⚡ +1 Action`):**
-  - Each player starts their turn with **1 Action**. Playing a card or Signature spends 1 Action unless it carries `⚡ +1 Action`.
-  - `⚡ +1 Action` is worth **`~1` Power/value** on Attacks. Most Techniques and 0-Cost Attacks grant `⚡ +1 Action`, while 2–3 Cost finishers are turn-ending closers.
-  - **Hero Signatures (`1/turn`):** Turn-ending closers by default (`Cost 2: 3–4P` or `Cost 1: 1–3P`). Putting `⚡ +1 Action` on a Signature is a huge tempo multiplier (`+15–25pp` WR) and must be restricted to low-Power `1 Power` pokes without strong On-Hit riders (e.g., Kade's *Flicker Cut*: `Cost 1, 1 Power, ⚡ +1 Action`).
+- **Action Economy (`1 Action` per turn + `⚡ Chain`):**
+  - Each player starts their turn with **1 Action**. Playing a card or Signature spends 1 Action unless it carries **`⚡ Chain`** (gains `+1 Action` after resolving).
+  - `⚡ Chain` is worth **`~1` Power/value** on Attacks. Most Techniques and 0-Cost Attacks grant `⚡ Chain`, while 2–3 Cost finishers are turn-ending closers.
+  - **Hero Signatures (`1/turn`):** Turn-ending closers by default (`Cost 2: 3–4P` or `Cost 1: 1–2P`). Putting `⚡ Chain` on a Signature is a huge tempo multiplier (`+15–25pp` WR) and must be restricted to low-Power `1 Power` pokes (e.g., Kade's *Flicker Cut*: `Cost 1, 1 Power, ⚡ Chain`).
 - **Turn-1 Fairness Rule:** P1 starts with 4 cards (0 Charge); P2 starts with 4 cards + *Surge Cell* (Ephemeral `4G`, `+1 Common Charge`).
 - **Baseline (`0 Cost`, `+1 Channel` — Red Payoff):**
   - Vanilla benchmark is **3 value**: `3 Guard`, OR `3 Power` Attack, OR `~2–3` Technique value (e.g., `Shield 2` + small upside, or `Next Attack +2 Power`).
@@ -19,7 +19,7 @@ description: Card design, power-curve, terminology, visual hierarchy, and Syndic
   - `1 Cost`: `4 Power` + effect (or `5 Power` vanilla).
   - `2 Cost`: `5–6 Power` baseline (cap total burst around `6–7 Power` — avoid `8–10P` spikes in a 20-HP game).
   - `3 Cost`: `7 Power` baseline (or `7P` with `-1 Cost` Sync).
-- **High-Profit Attack Guard Tax:** Attacks with above-rate offense, `+1 Action` + On-Hit upside, or strong disruption/Shield-piercing effects should carry **`2 Guard`** (instead of `3 Guard`) so aggressive decks pay a real defensive tradeoff for packing high-profit threats.
+- **High-Profit Attack Guard Tax:** Attacks with above-rate offense, `Chain` + On-Hit upside, or strong disruption/Shield-piercing effects should carry **`2 Guard`** (instead of `3 Guard`) so aggressive decks pay a real defensive tradeoff for packing high-profit threats.
 - **Channel (Pitch) Tax — Higher Channel = Weaker On-Board Stats:**
   - **`+1` Channel (Ember `● +1` — Payoff):** Full baseline stats (`3G` standard, full Power/Effect).
   - **`+2` Channel (Amber-Gold `●● +2` — Hybrid):** `-1` value vs `+1` Channel (typically `2G`, `-1 Power`, or `-1` effect).
