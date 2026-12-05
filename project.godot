@@ -31,6 +31,10 @@ common/snap_controls_to_pixels=true
 theme/default_font_subpixel_positioning=1
 theme/default_font_hinting=2
 
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true
+
 [debug]
 
 gdscript/warnings/untyped_declaration=1
