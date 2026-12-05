@@ -25,6 +25,12 @@ window/size/window_height_override=810
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gui]
+
+common/snap_controls_to_pixels=true
+theme/default_font_subpixel_positioning=1
+theme/default_font_hinting=2
+
 [debug]
 
 gdscript/warnings/untyped_declaration=1

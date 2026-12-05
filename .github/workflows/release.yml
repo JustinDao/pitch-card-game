@@ -1,0 +1,107 @@
+name: Build & Publish Releases
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create & publish (e.g. v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.3"
+  GODOT_RELEASE: "stable"
+
+jobs:
+  release:
+    name: Export Windows, macOS & Linux Binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot 4.3 binary & export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_RELEASE }}-linux-x86_64-v1
+
+      - name: Install Godot 4.3 & official export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/godot-bin ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+
+          curl -fsSL "${BASE}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64" /tmp/godot-bin/godot
+          chmod +x /tmp/godot-bin/godot
+          rm -f /tmp/godot.zip
+
+          curl -fsSL "${BASE}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -q /tmp/templates.tpz -d /tmp/templates_raw
+          mv /tmp/templates_raw/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}/
+          rm -rf /tmp/templates.tpz /tmp/templates_raw
+
+      - name: Import Godot project assets & class cache
+        run: |
+          /tmp/godot-bin/godot --headless --editor --quit --path .
+
+      - name: Run headless test suites
+        run: |
+          /tmp/godot-bin/godot --headless --path . --script tests/test_runner.gd
+          /tmp/godot-bin/godot --headless --path . --script tests/test_tutorial.gd
+          /tmp/godot-bin/godot --headless --path . --script tests/test_online_relay.gd
+
+      - name: Export portable binaries (Windows, macOS, Linux)
+        run: |
+          set -euo pipefail
+          mkdir -p build/windows build/macos build/linux dist
+
+          /tmp/godot-bin/godot --headless --path . --export-release "Windows Desktop" build/windows/Overclock.exe
+          /tmp/godot-bin/godot --headless --path . --export-release "macOS" build/macos/Overclock-macOS.zip
+          /tmp/godot-bin/godot --headless --path . --export-release "Linux" build/linux/Overclock.x86_64
+
+          chmod +x build/linux/Overclock.x86_64
+          (cd build/windows && zip -q -r ../../dist/Overclock-Windows.zip Overclock.exe)
+          cp build/macos/Overclock-macOS.zip dist/Overclock-macOS.zip
+          (cd build/linux && zip -q -r ../../dist/Overclock-Linux.zip Overclock.x86_64)
+          ls -lh dist/
+
+      - name: Determine release tag
+        id: release_tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_tag.outputs.tag }}
+          name: "OVERCLOCK ${{ steps.release_tag.outputs.tag }}"
+          generate_release_notes: true
+          body: |
+            ## Portable Downloads (No Installer Required)
+
+            - **macOS (Apple Silicon & Intel):** Download `Overclock-macOS.zip`, unzip, and open `Overclock.app`.
+              *(If macOS Gatekeeper warns about an unsigned app, right-click `Overclock.app` → **Open**, or run `xattr -cr Overclock.app`.)*
+            - **Windows (64-bit):** Download `Overclock-Windows.zip`, unzip, and run `Overclock.exe`.
+            - **Linux (x86_64):** Download `Overclock-Linux.zip`, unzip, and run `./Overclock.x86_64`.
+          files: |
+            dist/Overclock-macOS.zip
+            dist/Overclock-Windows.zip
+            dist/Overclock-Linux.zip

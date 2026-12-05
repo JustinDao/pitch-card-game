@@ -100,10 +100,6 @@ static func get_legal_cards_for_hero(hero_id: StringName) -> Array[CardDef]:
 	list.sort_custom(func(a: CardDef, b: CardDef) -> bool:
 		if a.style != b.style:
 			return int(a.style) < int(b.style)
-		if a.cost != b.cost:
-			return a.cost < b.cost
-		if a.charge != b.charge:
-			return a.charge < b.charge
 		return a.display_name < b.display_name
 	)
 	return list

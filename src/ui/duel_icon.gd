@@ -185,61 +185,67 @@ static func get_card_keyword_reminders(def: CardDef) -> Array[Dictionary]:
 		out.append({
 			"title": "Sync [%s]" % sname,
 			"color": Color("#93c5fd"),
-			"body": "Triggers if you spent (or Channeled this turn for 0-Cost) at least 1 [%s] Charge." % sname,
+			"body": "Active if you spent or Channeled [%s] Charge this turn." % sname,
 		})
 	if def.has_overclock() or txt.contains("Overclock:"):
 		out.append({
 			"title": "Overclock",
 			"color": Color("#fcd34d"),
-			"body": "Channeled cards permanently upgrade for the rest of the match when stacked to your Deck (max 2×).",
+			"body": "Permanently upgrades when Channeled to your Deck (max 2×).",
 		})
 	if txt.contains("On-Hit:"):
 		out.append({
 			"title": "On-Hit",
 			"color": Color("#fdba74"),
-			"body": "Triggers if this Attack deals at least 1 unblocked HP damage after Guard and Shield.",
+			"body": "Triggers when this Attack deals 1+ unblocked HP damage.",
 		})
 	if def.has_chamber_counter() or txt.contains("Counter:"):
 		out.append({
 			"title": "Counter",
 			"color": Color("#fde68a"),
-			"body": "Triggers only when flipped from your Chamber to Guard an Attack (resolves before combat damage).",
+			"body": "Triggers when flipped from Chamber to Guard an Attack.",
 		})
 	if txt.contains("Chambered:"):
 		out.append({
 			"title": "Chambered",
 			"color": Color("#fde68a"),
-			"body": "Bonus active when you play this card directly from your Chamber instead of your Hand.",
+			"body": "Active when played directly from your Chamber.",
 		})
 	if def.bonus_power_if_technique_played > 0 or txt.contains("Spell-Weave:"):
 		out.append({
 			"title": "Spell-Weave",
 			"color": Color("#67e8f9"),
-			"body": "Bonus active if you already played at least 1 Technique (non-Attack) card earlier this turn.",
+			"body": "Active if you played a Technique earlier this turn.",
 		})
 	if def.bonus_power_if_damaged_last_turn > 0 or txt.contains("Revenge:"):
 		out.append({
 			"title": "Revenge",
 			"color": Color("#fda4af"),
-			"body": "Bonus active if your Hero lost at least 1 HP during your rival's previous turn.",
+			"body": "Active if you lost HP on your rival's last turn.",
 		})
 	if def.sync_unpreventable or txt.contains("Ignores Shield"):
 		out.append({
 			"title": "Ignores Shield",
 			"color": Color("#fca5a5"),
-			"body": "Unblocked damage bypasses the defender's Shield (Guard cards still block normally).",
+			"body": "Unblocked damage bypasses Shield (Guard still blocks).",
 		})
 	if txt.contains("Gain Shield") or txt.contains("gain Shield"):
 		out.append({
 			"title": "Shield",
 			"color": Color("#38bdf8"),
-			"body": "Absorbs unblocked damage to your Hero. Unused Shield expires at the start of your next turn.",
+			"body": "Absorbs incoming damage before HP (expires at your next turn).",
+		})
+	if txt.contains("Flush") or txt.contains("flush"):
+		out.append({
+			"title": "Flush",
+			"color": Color("#cbd5e1"),
+			"body": "Moves a Chambered card to the bottom of its Deck (no Overclock).",
 		})
 	if def.is_ephemeral:
 		out.append({
 			"title": "Ephemeral",
 			"color": Color("#cbd5e1"),
-			"body": "Vanishes after any use (Channel, Play, Guard, or Discard). Cannot be set in Chamber.",
+			"body": "Vanishes after use. Cannot be set in Chamber.",
 		})
 	return out
 

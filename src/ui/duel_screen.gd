@@ -1083,6 +1083,8 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	sig_btn.icon = DuelIcon.get_kind_texture(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 15)
 	_style_hud_button(sig_btn)
 	sig_btn.pressed.connect(_on_signature_pressed)
+	sig_btn.mouse_entered.connect(_show_signature_hover_preview)
+	sig_btn.mouse_exited.connect(_hide_signature_hover_preview)
 	hud_row.add_child(sig_btn)
 
 	charge_box = HBoxContainer.new()
@@ -1884,46 +1886,60 @@ func _show_keyword_reminders_beside(anchor_rect: Rect2, def: CardDef) -> void:
 		return
 
 	_clear_children(keyword_tooltip_vbox)
-	for rem: Dictionary in reminders:
-		var col: Color = rem["color"] as Color
-		var card_p := PanelContainer.new()
-		card_p.custom_minimum_size = Vector2(234.0, 0.0)
-		card_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_p.add_theme_stylebox_override(
-			"panel",
-			DuelTheme.make_box(Color(0.06, 0.08, 0.14, 0.96), col.darkened(0.10), 2, 8, 8)
-		)
+	var card_p := PanelContainer.new()
+	card_p.custom_minimum_size = Vector2(248.0, 0.0)
+	card_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tip_sb: StyleBoxFlat = DuelTheme.make_pill_box(Color(0.055, 0.075, 0.13, 0.97), Color("#3b4a6b"), 1, 10, 12, 10)
+	tip_sb.shadow_size = 10
+	tip_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	tip_sb.shadow_offset = Vector2(0.0, 4.0)
+	card_p.add_theme_stylebox_override("panel", tip_sb)
 
-		var vb := VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 3)
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card_p.add_child(vb)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 7)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_p.add_child(vb)
+
+	for r_idx: int in range(reminders.size()):
+		if r_idx > 0:
+			var div := ColorRect.new()
+			div.custom_minimum_size = Vector2(0.0, 1.0)
+			div.color = Color(0.24, 0.30, 0.44, 0.55)
+			div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_child(div)
+
+		var rem: Dictionary = reminders[r_idx]
+		var col: Color = rem["color"] as Color
+		var entry_vb := VBoxContainer.new()
+		entry_vb.add_theme_constant_override("separation", 2)
+		entry_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(entry_vb)
 
 		var title_rtl := RichTextLabel.new()
 		title_rtl.bbcode_enabled = true
 		title_rtl.fit_content = true
 		title_rtl.scroll_active = false
 		title_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		title_rtl.custom_minimum_size = Vector2(214.0, 0.0)
+		title_rtl.custom_minimum_size = Vector2(224.0, 0.0)
 		title_rtl.add_theme_font_size_override("normal_font_size", 13)
 		title_rtl.add_theme_color_override("default_color", col)
 		title_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title_rtl.text = DuelIcon.format_syndicate_bbcode(String(rem["title"]), 13)
-		vb.add_child(title_rtl)
+		entry_vb.add_child(title_rtl)
 
 		var body_rtl := RichTextLabel.new()
 		body_rtl.bbcode_enabled = true
 		body_rtl.fit_content = true
 		body_rtl.scroll_active = false
 		body_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body_rtl.custom_minimum_size = Vector2(214.0, 0.0)
-		body_rtl.add_theme_font_size_override("normal_font_size", 11)
-		body_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
+		body_rtl.custom_minimum_size = Vector2(224.0, 0.0)
+		body_rtl.add_theme_font_size_override("normal_font_size", 12)
+		body_rtl.add_theme_color_override("default_color", Color("#cbd5e1"))
 		body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		body_rtl.text = DuelIcon.format_syndicate_bbcode(String(rem["body"]), 12)
-		vb.add_child(body_rtl)
+		entry_vb.add_child(body_rtl)
 
-		keyword_tooltip_vbox.add_child(card_p)
+	keyword_tooltip_vbox.add_child(card_p)
 
 	keyword_tooltip_vbox.visible = true
 	_position_keyword_reminders(anchor_rect)
@@ -1991,6 +2007,109 @@ func _show_hover_preview_by_id(card_id: StringName, overclock_stacks: int = 0) -
 	var dummy := CardInstance.new(0, cdef, 0)
 	dummy.overclock_stacks = overclock_stacks
 	_show_hover_preview_for_instance(dummy)
+
+
+func _show_signature_hover_preview() -> void:
+	if engine.players.size() <= HUMAN_IDX or keyword_tooltip_vbox == null:
+		return
+	var human: PlayerState = engine.players[HUMAN_IDX]
+	var h: HeroDef = human.hero
+	if h == null:
+		return
+
+	var eff_cost: int = human.get_signature_cost()
+	var eff_pwr: int = h.signature_power
+	match h.signature_id:
+		&"piston_jab":
+			if human.attacks_played_this_turn >= 1:
+				eff_pwr += 1
+		&"arcane_volley":
+			eff_pwr = mini(3, h.signature_power + human.cards_channeled_this_turn)
+		&"grudge_hook":
+			if human.took_hp_damage_since_last_turn:
+				eff_pwr += 1
+	eff_pwr += human.next_attack_bonus_power
+
+	var title_txt: String = "%s  ·  Cost %d  ·  %d PWR" % [h.signature_name, eff_cost, eff_pwr]
+	var body_parts: Array[String] = []
+	if h.signature_grants_action:
+		body_parts.append("[color=#34d399]⚡ +1 Action[/color]")
+	body_parts.append(h.signature_text.replace("⚡ +1 Action · ", ""))
+	if human.signature_used_this_turn:
+		body_parts.append("[color=#f87171]Already used this turn.[/color]")
+
+	_clear_children(keyword_tooltip_vbox)
+	var card_p := PanelContainer.new()
+	card_p.custom_minimum_size = Vector2(264.0, 0.0)
+	card_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tip_sb: StyleBoxFlat = DuelTheme.make_pill_box(Color(0.055, 0.075, 0.13, 0.98), Color("#3b4a6b"), 1, 10, 12, 10)
+	tip_sb.shadow_size = 10
+	tip_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	tip_sb.shadow_offset = Vector2(0.0, 4.0)
+	card_p.add_theme_stylebox_override("panel", tip_sb)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_p.add_child(vb)
+
+	var title_rtl := RichTextLabel.new()
+	title_rtl.bbcode_enabled = true
+	title_rtl.fit_content = true
+	title_rtl.scroll_active = false
+	title_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_rtl.custom_minimum_size = Vector2(240.0, 0.0)
+	title_rtl.add_theme_font_size_override("normal_font_size", 13)
+	title_rtl.add_theme_color_override("default_color", DuelTheme.ACCENT_GOLD)
+	title_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_rtl.text = title_txt
+	vb.add_child(title_rtl)
+
+	var body_rtl := RichTextLabel.new()
+	body_rtl.bbcode_enabled = true
+	body_rtl.fit_content = true
+	body_rtl.scroll_active = false
+	body_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body_rtl.custom_minimum_size = Vector2(240.0, 0.0)
+	body_rtl.add_theme_font_size_override("normal_font_size", 12)
+	body_rtl.add_theme_color_override("default_color", Color("#cbd5e1"))
+	body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body_rtl.text = DuelIcon.format_syndicate_bbcode("\n".join(body_parts), 12)
+	vb.add_child(body_rtl)
+
+	keyword_tooltip_vbox.add_child(card_p)
+	keyword_tooltip_vbox.visible = true
+	keyword_tooltip_vbox.modulate.a = 1.0
+	_hovered_keyword_source = sig_btn
+
+	var anchor: Rect2 = sig_btn.get_global_rect()
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var min_sz: Vector2 = keyword_tooltip_vbox.get_combined_minimum_size()
+	var tip_sz := Vector2(maxf(264.0, min_sz.x), maxf(54.0, min_sz.y))
+	keyword_tooltip_vbox.size = tip_sz
+	var tx: float = clampf(anchor.position.x, 10.0, maxf(10.0, vp_sz.x - tip_sz.x - 10.0))
+	var ty: float = clampf(anchor.position.y - tip_sz.y - 8.0, 10.0, maxf(10.0, vp_sz.y - tip_sz.y - 10.0))
+	keyword_tooltip_vbox.position = Vector2(roundf(tx), roundf(ty))
+
+	# Also preview Charge/Action ghost spend when Signature is ready!
+	_clear_card_spend_preview()
+	if engine.can_activate_signature(HUMAN_IDX):
+		var dimmed: int = 0
+		for i: int in range(_hud_charge_orbs.size() - 1, -1, -1):
+			if dimmed >= eff_cost:
+				break
+			var orb: PanelContainer = _hud_charge_orbs[i]
+			if is_instance_valid(orb):
+				orb.modulate = Color(1.0, 1.0, 1.0, 0.28)
+				dimmed += 1
+		if _hud_act_pill != null and is_instance_valid(_hud_act_pill):
+			_hud_act_pill.modulate = Color(1.25, 1.25, 1.25, 1.0) if h.signature_grants_action else Color(1.0, 1.0, 1.0, 0.42)
+
+
+func _hide_signature_hover_preview() -> void:
+	if _hovered_keyword_source == sig_btn:
+		_hide_keyword_reminders()
+	_clear_card_spend_preview()
 
 
 func _hide_hover_preview() -> void:
@@ -2401,7 +2520,7 @@ func _refresh_ui() -> void:
 		human.hero.signature_name,
 		human.get_signature_cost(),
 	]
-	sig_btn.tooltip_text = human.hero.signature_text
+	sig_btn.tooltip_text = ""
 	sig_btn.disabled = not can_sig
 	if can_sig:
 		sig_btn.add_theme_stylebox_override("normal", DuelTheme.make_pill_box(Color("#2b210e"), DuelTheme.ACCENT_GOLD, 2, 7, 12, 5))

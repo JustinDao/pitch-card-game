@@ -64,6 +64,15 @@ static func build_theme() -> Theme:
 	t.set_color("font_pressed_color", "Button", ACCENT_GOLD)
 	t.set_color("font_disabled_color", "Button", Color("#56617a"))
 
+	# Native hover Tooltips (obsidian glass, crisp 1px rim, soft drop shadow, generous padding)
+	var tip_sb := make_pill_box(Color(0.055, 0.075, 0.13, 0.97), Color("#3b4a6b"), 1, 8, 12, 8)
+	tip_sb.shadow_size = 8
+	tip_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	tip_sb.shadow_offset = Vector2(0.0, 3.0)
+	t.set_stylebox("panel", "TooltipPanel", tip_sb)
+	t.set_color("font_color", "TooltipLabel", TEXT_PRIMARY)
+	t.set_font_size("font_size", "TooltipLabel", 13)
+
 	return t
 
 

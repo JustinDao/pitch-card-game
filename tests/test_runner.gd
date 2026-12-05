@@ -122,7 +122,7 @@ func test_art_assets_shaders_and_game_feel() -> bool:
 
 	var gb_rems: Array[Dictionary] = DuelIcon.get_card_keyword_reminders(CardCatalog.get_card_def(&"guard_breaker"))
 	var is_rems: Array[Dictionary] = DuelIcon.get_card_keyword_reminders(CardCatalog.get_card_def(&"iron_stance"))
-	check(gb_rems.size() == 3 and is_rems.size() == 2, "keyword_reminders_match_card_keywords", "gb=%d is=%d" % [gb_rems.size(), is_rems.size()])
+	check(gb_rems.size() == 4 and is_rems.size() == 2, "keyword_reminders_match_card_keywords", "gb=%d is=%d" % [gb_rems.size(), is_rems.size()])
 
 	# 2. Force-compile every .gdshader via get_shader_uniform_list() (godot-shaders Pattern 4)
 	var shader_paths: Array[String] = [

@@ -14,3 +14,4 @@ mono_crash.*.json
 .DS_Store
 *.log
 build/
+dist/
