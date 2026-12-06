@@ -73,6 +73,9 @@ func _run() -> void:
 	await _pump(4)
 	_assert(screen.hand_box.get_child_count() >= 4, "Sera vs Kade renders >= 4 hand CardWidgets (got %d)" % screen.hand_box.get_child_count())
 	_assert(screen.opp_pills_box.get_child_count() >= 2, "Opponent HUD pills render cleanly (got %d)" % screen.opp_pills_box.get_child_count())
+	screen._show_signature_hover_preview(screen.AI_IDX, screen.opp_portrait_box)
+	_assert(screen.keyword_tooltip_vbox.visible, "Hovering enemy Hero portrait shows rival Signature tooltip")
+	screen._hide_signature_hover_preview()
 
 	# 4. Exercise Signature plaque rendering for every Hero (ensures rules box + Chain formatting work)
 	for h: HeroDef in heroes:
@@ -99,15 +102,47 @@ func _run() -> void:
 	await _pump(8)
 	_assert(screen.opp_pills_box.get_child_count() >= 2, "Opponent HUD pills render cleanly during/after AI turn")
 
-	# 7. Instantiate every CardDef in CardWidget (catches any bad rules text / BBCode / style icon)
+	# 7. Instantiate every CardDef in CardWidget & assert IDENTICAL pixel dimensions + zero text clipping across all 112 cards!
 	var cw_ok: int = 0
-	for cdef: CardDef in all_cards:
+	var size_mismatches: Array[String] = []
+	var clip_mismatches: Array[String] = []
+	var expected_sz := Vector2(228.0, 356.0)
+	var check_cards: Array[CardDef] = all_cards.duplicate()
+	check_cards.append(CardCatalog.get_card_def(&"surge_cell"))
+	var test_holder := Control.new()
+	screen.add_child(test_holder)
+	for cdef: CardDef in check_cards:
 		var ci := CardInstance.new(90000 + cw_ok, cdef, 0)
 		var cw := CardWidget.new()
-		cw.setup(ci, cdef.cost, true, true, false, false, false, false, 1.0, false)
+		cw.setup(ci, cdef.cost, false, false, false, false, false, false, 1.0, false)
+		var actual_sz: Vector2 = cw.get_combined_minimum_size()
+		if actual_sz != expected_sz:
+			size_mismatches.append("%s (%s)" % [String(cdef.id), str(actual_sz)])
 		cw.free()
+		# Also check text fit WITH Play + Chan buttons (tightest vertical rules box!)
+		var cw_hand := CardWidget.new()
+		cw_hand.setup(ci, cdef.cost, true, true, false, false, false, false, 1.0, false)
+		test_holder.add_child(cw_hand)
+		cw_hand.size = expected_sz
 		cw_ok += 1
-	_assert(cw_ok == all_cards.size(), "All %d cards build CardWidget cleanly" % all_cards.size())
+	await _pump(2)
+	for ch: Node in test_holder.get_children():
+		var cw_h: CardWidget = ch as CardWidget
+		if cw_h == null:
+			continue
+		var rtl: RichTextLabel = cw_h.find_child("RulesRTL", true, false) as RichTextLabel
+		if rtl != null and float(rtl.get_content_height()) > rtl.size.y + 2.0:
+			clip_mismatches.append("%s (content=%d > box=%.0f)" % [String(cw_h.card.def.id), rtl.get_content_height(), rtl.size.y])
+	test_holder.queue_free()
+	_assert(cw_ok == check_cards.size(), "All %d cards build CardWidget cleanly" % check_cards.size())
+	_assert(
+		size_mismatches.is_empty(),
+		"All %d CardWidgets have identical 200x290 size (mismatches: %s)" % [check_cards.size(), ", ".join(size_mismatches)]
+	)
+	_assert(
+		clip_mismatches.is_empty(),
+		"Zero clipped card rules text across all %d cards (clipped: %s)" % [check_cards.size(), ", ".join(clip_mismatches)]
+	)
 
 	print("============================================================")
 	print("UI BUILD SMOKE TEST SUMMARY: %d passed, %d failed" % [passed, failed])

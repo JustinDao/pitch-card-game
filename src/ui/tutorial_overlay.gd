@@ -73,7 +73,7 @@ func _build_ui() -> void:
 	_top_exit_btn.name = "ExitTutorialTopBtn"
 	_top_exit_btn.text = "✕ Exit Tutorial"
 	_top_exit_btn.custom_minimum_size = Vector2(118, 28)
-	_top_exit_btn.add_theme_font_size_override("font_size", 12)
+	_top_exit_btn.add_theme_font_size_override("font_size", 13)
 	_top_exit_btn.add_theme_stylebox_override("normal", DuelTheme.make_pill_box(Color("#2a131c"), Color("#f43f5e"), 1, 6, 10, 3))
 	_top_exit_btn.add_theme_stylebox_override("hover", DuelTheme.make_pill_box(Color("#441b2b"), Color("#fb7185"), 1, 6, 10, 3))
 	_top_exit_btn.add_theme_color_override("font_color", Color("#fecdd3"))
@@ -99,14 +99,14 @@ func _build_ui() -> void:
 
 	_step_lbl = Label.new()
 	_step_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_step_lbl.add_theme_font_size_override("font_size", 11)
+	_step_lbl.add_theme_font_size_override("font_size", 13)
 	_step_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 	hdr.add_child(_step_lbl)
 
 	_coach_exit_btn = Button.new()
 	_coach_exit_btn.text = "Exit"
 	_coach_exit_btn.custom_minimum_size = Vector2(54, 24)
-	_coach_exit_btn.add_theme_font_size_override("font_size", 11)
+	_coach_exit_btn.add_theme_font_size_override("font_size", 13)
 	_coach_exit_btn.pressed.connect(func() -> void: exit_tutorial_requested.emit())
 	hdr.add_child(_coach_exit_btn)
 

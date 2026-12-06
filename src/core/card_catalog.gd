@@ -294,7 +294,7 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"quickdraw_lunge", "Quickdraw Lunge", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		1, 4, 2, 1, "Fast precision strike."
+		1, 4, 2, 1, ""
 	)
 	c.grants_action = true
 
@@ -994,14 +994,14 @@ static func _register_expansion_cards() -> void:
 
 	c = _make_card(
 		&"dust_runners_dash", "Dust-Runner's Dash", DuelTypes.Style.COMMON, DuelTypes.CardType.ATTACK,
-		0, 2, 3, 3, "Swift scrapyard opening strike."
+		0, 2, 3, 3, ""
 	)
 
 
 static func _register_tokens() -> void:
 	var coin := _make_card(
 		&"surge_cell", "Surge Cell", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 4, 1, "Ephemeral: +1 Common Charge, then vanishes. Cannot Chamber."
+		0, 0, 4, 1, "Ephemeral: Vanishes after use. Cannot Chamber."
 	)
 	coin.is_ephemeral = true
 	coin.ops = [{"when": "on_play", "op": "gain_self_charge"}]

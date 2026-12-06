@@ -79,7 +79,7 @@ func setup(
 	chamber_select_mode = p_chamber_select_mode
 	interactive_hover = p_interactive_hover
 
-	custom_minimum_size = Vector2(roundf(192.0 * compact_scale), roundf(272.0 * compact_scale))
+	custom_minimum_size = Vector2(roundf(228.0 * compact_scale), roundf(356.0 * compact_scale))
 	focus_mode = Control.FOCUS_ALL if interactive_hover else Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive_hover else Control.CURSOR_ARROW
 
@@ -217,6 +217,47 @@ func animate_neighbor_slide(from_offset_x: float) -> void:
 	_slide_tween.tween_property(self, "position:x", 0.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
+static func _get_live_rules_text(ci: CardInstance) -> String:
+	var raw: String = ci.def.rules_text
+	if ci.overclock_stacks <= 0 or raw.is_empty():
+		return raw
+	var oc: int = ci.overclock_stacks
+	var updated: String = raw
+	var scaled_inline: bool = false
+	for op_dict: Dictionary in ci.def.ops:
+		var op_name: String = String(op_dict.get("op", ""))
+		if bool(op_dict.get("add_overclock_buff", false)):
+			var base_amt: int = int(op_dict.get("amount", 0))
+			var total_amt: int = base_amt + oc * ci.def.overclock_buff_per_stack
+			if ci.def.rules_text.contains("max +3"):
+				total_amt = mini(3, total_amt)
+			if op_name == "buff_next_attack":
+				var old_tok: String = "Next Attack +%d Power" % base_amt
+				if updated.contains(old_tok):
+					updated = updated.replace(old_tok, "Next Attack [color=#ffbe0b]+%d Power[/color]" % total_amt)
+					scaled_inline = true
+			elif op_name == "heal":
+				var old_h: String = "Restore %d HP" % base_amt
+				if updated.contains(old_h):
+					updated = updated.replace(old_h, "[color=#ffbe0b]Restore %d HP[/color]" % total_amt)
+					scaled_inline = true
+		elif bool(op_dict.get("add_overclock_shield", false)) and op_name == "shield":
+			var base_s: int = int(op_dict.get("amount", 0))
+			var per_s: int = int(op_dict.get("overclock_shield_per_stack", 1))
+			var total_s: int = base_s + oc * per_s
+			var old_s: String = "Gain Shield %d" % base_s
+			if updated.contains(old_s):
+				updated = updated.replace(old_s, "[color=#ffbe0b]Gain Shield %d[/color]" % total_s)
+				scaled_inline = true
+	if ci.def.overclock_shield_on_play > 0 and updated.contains("Gain Shield 1."):
+		var tot_sh: int = 1 + oc * ci.def.overclock_shield_on_play
+		updated = updated.replace("Gain Shield 1.", "[color=#ffbe0b]Gain Shield %d.[/color]" % tot_sh)
+		scaled_inline = true
+	if not scaled_inline and ci.def.overclock_power_per_stack == 0 and updated.contains("Overclock:"):
+		updated = updated.replace("Overclock:", "[color=#ffbe0b]Overclock (Active):[/color]")
+	return updated
+
+
 func _rebuild_visuals(compact_scale: float) -> void:
 	for child: Node in get_children():
 		child.queue_free()
@@ -296,12 +337,12 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	if disp_f != null:
 		title_lbl.add_theme_font_override("font", disp_f)
 	var name_len: int = card.def.display_name.length()
-	var base_title_sz: float = 14.0
-	if name_len >= 19:
-		base_title_sz = 12.0
-	elif name_len >= 16:
-		base_title_sz = 13.0
-	title_lbl.add_theme_font_size_override("font_size", maxi(10, int(roundf(base_title_sz * compact_scale))))
+	var base_title_sz: float = 16.0
+	if name_len >= 20:
+		base_title_sz = 14.0
+	elif name_len >= 17:
+		base_title_sz = 15.0
+	title_lbl.add_theme_font_size_override("font_size", maxi(12, int(roundf(base_title_sz * compact_scale))))
 	title_lbl.add_theme_color_override("font_color", Color.WHITE)
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	title_row.add_child(title_lbl)
@@ -314,15 +355,15 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		oc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		title_row.add_child(oc_lbl)
 
-	# 2. Resource & Style Strip: Cost Orb | Style · Type | [Charge Pips + Value]
+	# 2. Resource & Style Strip: Cost Orb | Style | [Charge Pips + Value]
 	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 3)
+	sub_row.add_theme_constant_override("separation", 4)
 	sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_vbox.add_child(sub_row)
 
 	var cost_badge := PanelContainer.new()
-	var orb_sz: float = maxf(18.0, roundf(21.0 * compact_scale))
+	var orb_sz: float = maxf(20.0, roundf(24.0 * compact_scale))
 	cost_badge.custom_minimum_size = Vector2(orb_sz, orb_sz)
 	var orb_bg: Color
 	var orb_border: Color
@@ -350,14 +391,14 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if disp_f != null:
 		cost_lbl.add_theme_font_override("font", disp_f)
-	cost_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(13.0 * compact_scale))))
+	cost_lbl.add_theme_font_size_override("font_size", maxi(12, int(roundf(15.0 * compact_scale))))
 	cost_lbl.add_theme_color_override("font_color", Color.WHITE)
 	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cost_badge.add_child(cost_lbl)
 	sub_row.add_child(cost_badge)
 
-	var sub_font_sz: int = maxi(8, int(roundf(10.0 * compact_scale)))
-	var icon_sz: float = maxf(10.0, roundf(12.5 * compact_scale))
+	var sub_font_sz: int = maxi(10, int(roundf(12.0 * compact_scale)))
+	var icon_sz: float = maxf(12.0, roundf(14.0 * compact_scale))
 
 	sub_row.add_child(DuelIcon.make_style(card.def.style, icon_sz))
 	var style_lbl := Label.new()
@@ -366,21 +407,8 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	style_lbl.add_theme_color_override("font_color", style_col.lightened(0.28))
 	sub_row.add_child(style_lbl)
 
-	var dot_lbl := Label.new()
-	dot_lbl.text = "·"
-	dot_lbl.add_theme_font_size_override("font_size", sub_font_sz)
-	dot_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
-	sub_row.add_child(dot_lbl)
-
-	sub_row.add_child(DuelIcon.make_card_type(card.def.card_type, icon_sz - 1.0))
-	var type_lbl := Label.new()
-	type_lbl.text = "ATK" if card.def.card_type == DuelTypes.CardType.ATTACK else "TECH"
-	type_lbl.add_theme_font_size_override("font_size", sub_font_sz)
-	type_lbl.add_theme_color_override("font_color", DuelIcon.color_for_card_type(card.def.card_type))
-	sub_row.add_child(type_lbl)
-
 	if card.def.has_chamber_counter():
-		sub_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_COUNTER, DuelTheme.ACCENT_GOLD, icon_sz - 1.0))
+		sub_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_COUNTER, DuelTheme.ACCENT_GOLD, icon_sz))
 
 	var sub_spacer := Control.new()
 	sub_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -388,21 +416,21 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	sub_row.add_child(sub_spacer)
 
 	var chg_badge := PanelContainer.new()
-	var chg_sb := DuelTheme.make_box(pitch_bg, pitch_col, 1, 8, 1)
-	chg_sb.content_margin_left = 4.0
-	chg_sb.content_margin_right = 4.0
+	var chg_sb := DuelTheme.make_box(pitch_bg, pitch_col, 1, 9, 2)
+	chg_sb.content_margin_left = 6.0
+	chg_sb.content_margin_right = 6.0
 	chg_badge.add_theme_stylebox_override("panel", chg_sb)
 	chg_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var chg_lbl := Label.new()
 	chg_lbl.text = "%s +%d" % [pips, card.def.charge]
-	chg_lbl.add_theme_font_size_override("font_size", maxi(8, int(roundf(10.0 * compact_scale))))
+	chg_lbl.add_theme_font_size_override("font_size", maxi(10, int(roundf(11.5 * compact_scale))))
 	chg_lbl.add_theme_color_override("font_color", pitch_txt_col)
 	chg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chg_badge.add_child(chg_lbl)
 	sub_row.add_child(chg_badge)
 
 	# 3. Widescreen Art Plate (512x288 Painterly Texture with Vector Emblem Fallback + Foil Shader)
-	var art_h: float = roundf(78.0 * compact_scale)
+	var art_h: float = roundf(80.0 * compact_scale)
 	var art_frame := PanelContainer.new()
 	art_frame.clip_contents = true
 	art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -481,20 +509,24 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	body_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_vbox.add_child(body_panel)
 
-	var rules_font_sz: int = maxi(9, int(roundf(11.5 * compact_scale)))
-	var rules_icon_sz: int = maxi(10, int(roundf(13.0 * compact_scale)))
+	var base_rules_sz: float = 12.5 if (card.def.rules_text.length() >= 62 or (card.def.grants_action and card.def.rules_text.length() >= 52)) else 13.5
+	var rules_font_sz: int = maxi(11, int(roundf(base_rules_sz * compact_scale)))
+	var rules_icon_sz: int = maxi(12, int(roundf(14.0 * compact_scale)))
 	var rules_rtl := RichTextLabel.new()
+	rules_rtl.name = "RulesRTL"
 	rules_rtl.bbcode_enabled = true
 	rules_rtl.fit_content = false
 	rules_rtl.scroll_active = false
 	rules_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rules_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rules_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rules_rtl.custom_minimum_size = Vector2(roundf(164.0 * compact_scale), 0.0)
+	rules_rtl.custom_minimum_size = Vector2(roundf(200.0 * compact_scale), 0.0)
 	rules_rtl.add_theme_font_size_override("normal_font_size", rules_font_sz)
+	rules_rtl.add_theme_constant_override("line_separation", 0)
 	rules_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
 	rules_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var formatted_rules: String = DuelIcon.format_syndicate_bbcode(card.def.rules_text, rules_icon_sz, true)
+	var live_raw_rules: String = _get_live_rules_text(card)
+	var formatted_rules: String = DuelIcon.format_syndicate_bbcode(live_raw_rules, rules_icon_sz, true)
 	if card.def.grants_action:
 		var act_prefix: String = "[color=#6ee7b7]⚡ Chain[/color]"
 		formatted_rules = (act_prefix + "\n" + formatted_rules) if not formatted_rules.is_empty() else act_prefix
@@ -507,8 +539,8 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	stats_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_vbox.add_child(stats_row)
 
-	var stat_font_sz: int = maxi(10, int(roundf(13.5 * compact_scale)))
-	var stat_icon_sz: float = maxf(11.0, roundf(14.5 * compact_scale))
+	var stat_font_sz: int = maxi(12, int(roundf(15.0 * compact_scale)))
+	var stat_icon_sz: float = maxf(13.0, roundf(15.5 * compact_scale))
 
 	stats_row.add_child(DuelIcon.make_card_type(card.def.card_type, stat_icon_sz))
 	var pwr_lbl := Label.new()
@@ -542,13 +574,13 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		var g_btn := Button.new()
 		g_btn.text = "✓ GUARDING" if guard_selected else ("Guard (%d)" % eff_grd)
 		g_btn.icon = DuelIcon.get_kind_texture(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, 14)
-		g_btn.add_theme_font_size_override("font_size", 12)
+		g_btn.add_theme_font_size_override("font_size", 13)
 		g_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
 		root_vbox.add_child(g_btn)
 	elif chamber_select_mode:
 		var ch_btn := Button.new()
 		ch_btn.text = "Set in Chamber"
-		ch_btn.add_theme_font_size_override("font_size", 12)
+		ch_btn.add_theme_font_size_override("font_size", 13)
 		ch_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
 		root_vbox.add_child(ch_btn)
 	elif can_play_now or can_channel_now:
@@ -565,7 +597,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		)
 		play_btn.disabled = not can_play_now
 		play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		play_btn.add_theme_font_size_override("font_size", 12)
+		play_btn.add_theme_font_size_override("font_size", 13)
 		play_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
 		act_row.add_child(play_btn)
 
@@ -578,7 +610,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 			]
 			channel_btn.icon = DuelIcon.get_style_texture(card.def.style, 14)
 			channel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			channel_btn.add_theme_font_size_override("font_size", 12)
+			channel_btn.add_theme_font_size_override("font_size", 13)
 			var chan_norm := DuelTheme.make_box(pitch_bg, pitch_col.darkened(0.12), 1, 7, 4)
 			chan_norm.content_margin_left = 6.0
 			chan_norm.content_margin_right = 6.0

@@ -21,7 +21,9 @@ var preview_port: TextureRect
 var preview_name_lbl: Label
 var preview_hero_lbl: Label
 var preview_pills_row: HBoxContainer
+var preview_sig_tex: TextureRect
 var preview_sig_lbl: RichTextLabel
+var preview_cards_grid: GridContainer
 var preview_curve_lbl: Label
 var preview_edit_btn: Button
 var mode_btns: Dictionary = {}
@@ -38,6 +40,8 @@ var online_status_lbl: Label
 var rival_btns: Dictionary = {}
 var order_btns: Dictionary = {}
 var start_duel_btn: Button
+var _hover_card_host: Control
+var _hover_card_source: Control = null
 
 
 func _ready() -> void:
@@ -160,14 +164,14 @@ func _build_ui() -> void:
 	right_col.add_theme_constant_override("separation", 12)
 	split.add_child(right_col)
 
-	# 1. Selected Deck Preview
+	# 1. Selected Deck Preview (Hero Header + Signature Strip + 2-Col Decklist + Curve)
 	preview_box = PanelContainer.new()
 	preview_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	preview_box.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_ELEVATED, DuelTheme.BORDER_BRASS, 2, 10, 14))
 	right_col.add_child(preview_box)
 
 	var prev_vb := VBoxContainer.new()
-	prev_vb.add_theme_constant_override("separation", 8)
+	prev_vb.add_theme_constant_override("separation", 10)
 	preview_box.add_child(prev_vb)
 
 	var prev_top := HBoxContainer.new()
@@ -175,7 +179,8 @@ func _build_ui() -> void:
 	prev_vb.add_child(prev_top)
 
 	var port_frame := PanelContainer.new()
-	port_frame.custom_minimum_size = Vector2(82, 82)
+	port_frame.custom_minimum_size = Vector2(76, 76)
+	port_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	port_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#090d16"), DuelTheme.BORDER_BRASS, 2, 8, 2))
 	prev_top.add_child(port_frame)
 
@@ -186,16 +191,17 @@ func _build_ui() -> void:
 
 	var prev_info := VBoxContainer.new()
 	prev_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prev_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	prev_info.add_theme_constant_override("separation", 4)
 	prev_top.add_child(prev_info)
 
 	preview_name_lbl = Label.new()
-	preview_name_lbl.add_theme_font_size_override("font_size", 18)
+	preview_name_lbl.add_theme_font_size_override("font_size", 20)
 	preview_name_lbl.clip_text = true
 	prev_info.add_child(preview_name_lbl)
 
 	preview_hero_lbl = Label.new()
-	preview_hero_lbl.add_theme_font_size_override("font_size", 13)
+	preview_hero_lbl.add_theme_font_size_override("font_size", 14)
 	preview_hero_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	prev_info.add_child(preview_hero_lbl)
 
@@ -203,28 +209,74 @@ func _build_ui() -> void:
 	preview_pills_row.add_theme_constant_override("separation", 6)
 	prev_info.add_child(preview_pills_row)
 
+	preview_edit_btn = Button.new()
+	preview_edit_btn.text = "✦ Edit Deck"
+	preview_edit_btn.custom_minimum_size = Vector2(128, 38)
+	preview_edit_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	preview_edit_btn.pressed.connect(func() -> void: open_deckbuilder_requested.emit(selected_deck_id))
+	prev_top.add_child(preview_edit_btn)
+
+	# Framed Signature Banner (Art Thumbnail + Live Rules)
+	var sig_panel := PanelContainer.new()
+	sig_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1220"), Color("#26334d"), 1, 8, 8))
+	prev_vb.add_child(sig_panel)
+
+	var sig_row := HBoxContainer.new()
+	sig_row.add_theme_constant_override("separation", 10)
+	sig_panel.add_child(sig_row)
+
+	var sig_art_frame := PanelContainer.new()
+	sig_art_frame.custom_minimum_size = Vector2(104, 58)
+	sig_art_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sig_art_frame.clip_contents = true
+	sig_art_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#090d16"), DuelTheme.BORDER_BRASS, 1, 6, 0))
+	sig_row.add_child(sig_art_frame)
+
+	preview_sig_tex = TextureRect.new()
+	preview_sig_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview_sig_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sig_art_frame.add_child(preview_sig_tex)
+
 	preview_sig_lbl = RichTextLabel.new()
 	preview_sig_lbl.bbcode_enabled = true
 	preview_sig_lbl.fit_content = true
 	preview_sig_lbl.scroll_active = false
 	preview_sig_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	preview_sig_lbl.add_theme_font_size_override("normal_font_size", 13)
+	preview_sig_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_sig_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	preview_sig_lbl.add_theme_font_size_override("normal_font_size", 14)
 	preview_sig_lbl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
-	prev_vb.add_child(preview_sig_lbl)
+	sig_row.add_child(preview_sig_lbl)
+
+	# Live 2-Column Scrollable Decklist (fills vertical space with real, useful card info)
+	var list_hdr_row := HBoxContainer.new()
+	list_hdr_row.add_theme_constant_override("separation", 8)
+	prev_vb.add_child(list_hdr_row)
+
+	var list_hdr := Label.new()
+	list_hdr.text = "DECKLIST (24 CARDS)"
+	list_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_hdr.add_theme_font_size_override("font_size", 13)
+	list_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	list_hdr_row.add_child(list_hdr)
 
 	preview_curve_lbl = Label.new()
 	preview_curve_lbl.add_theme_font_size_override("font_size", 13)
 	preview_curve_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
-	preview_curve_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	prev_vb.add_child(preview_curve_lbl)
+	list_hdr_row.add_child(preview_curve_lbl)
 
-	var edit_row := HBoxContainer.new()
-	prev_vb.add_child(edit_row)
+	var cards_scroll := ScrollContainer.new()
+	cards_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cards_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cards_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	prev_vb.add_child(cards_scroll)
 
-	preview_edit_btn = Button.new()
-	preview_edit_btn.text = "Edit"
-	preview_edit_btn.pressed.connect(func() -> void: open_deckbuilder_requested.emit(selected_deck_id))
-	edit_row.add_child(preview_edit_btn)
+	preview_cards_grid = GridContainer.new()
+	preview_cards_grid.columns = 2
+	preview_cards_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	preview_cards_grid.add_theme_constant_override("h_separation", 8)
+	preview_cards_grid.add_theme_constant_override("v_separation", 6)
+	cards_scroll.add_child(preview_cards_grid)
 
 	# 2. Battle Mode Toggle (VS AI | Online 1v1)
 	var mode_row := HBoxContainer.new()
@@ -425,6 +477,12 @@ func _build_ui() -> void:
 
 	_set_battle_mode("ai")
 
+	_hover_card_host = Control.new()
+	_hover_card_host.visible = false
+	_hover_card_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_card_host.z_index = 100
+	add_child(_hover_card_host)
+
 
 func _rebuild_deck_list(all_decks: Array[Dictionary]) -> void:
 	for ch: Node in deck_list_vbox.get_children():
@@ -442,7 +500,7 @@ func _rebuild_deck_list(all_decks: Array[Dictionary]) -> void:
 	if not custom_decks.is_empty():
 		var c_hdr := Label.new()
 		c_hdr.text = "CUSTOM DECKS (%d)" % custom_decks.size()
-		c_hdr.add_theme_font_size_override("font_size", 12)
+		c_hdr.add_theme_font_size_override("font_size", 14)
 		c_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 		deck_list_vbox.add_child(c_hdr)
 		for cd: Dictionary in custom_decks:
@@ -450,7 +508,7 @@ func _rebuild_deck_list(all_decks: Array[Dictionary]) -> void:
 
 	var p_hdr := Label.new()
 	p_hdr.text = "STARTER PRESETS (%d)" % preset_decks.size()
-	p_hdr.add_theme_font_size_override("font_size", 12)
+	p_hdr.add_theme_font_size_override("font_size", 14)
 	p_hdr.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	deck_list_vbox.add_child(p_hdr)
 	for pd: Dictionary in preset_decks:
@@ -501,7 +559,7 @@ func _make_deck_row(deck_data: Dictionary) -> Control:
 
 	var tag := Label.new()
 	tag.text = "PRESET" if is_preset else "CUSTOM"
-	tag.add_theme_font_size_override("font_size", 11)
+	tag.add_theme_font_size_override("font_size", 13)
 	tag.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED if is_preset else DuelTheme.ACCENT_PLAYABLE)
 	top_line.add_child(tag)
 
@@ -550,10 +608,14 @@ func _refresh_preview() -> void:
 		preview_pills_row.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 11, 13.0))
 
 	if h != null:
+		if preview_sig_tex != null:
+			preview_sig_tex.texture = CardWidget.get_card_art_texture(h.signature_art_path)
 		preview_sig_lbl.text = DuelIcon.format_syndicate_bbcode(
-			"Signature: %s (Cost %d) — %s" % [h.signature_name, h.signature_cost, h.signature_text], 13
+			"[color=#ffbe0b]✦ %s[/color]  ·  Cost %d\n%s" % [h.signature_name, h.signature_cost, h.signature_text], 13
 		)
 	else:
+		if preview_sig_tex != null:
+			preview_sig_tex.texture = null
 		preview_sig_lbl.text = ""
 
 	var cids: Array[StringName] = _to_string_name_array(d.get("card_ids", []))
@@ -561,10 +623,109 @@ func _refresh_preview() -> void:
 	var costs: Array = curve["costs"] as Array
 	var pitches: Array = curve["pitches"] as Array
 	var val: Dictionary = DeckStore.validate_deck(hid, cids)
-	preview_curve_lbl.text = "0C:%d  1C:%d  2C:%d  3+:%d   ·   ● %d  ●● %d  ●●● %d" % [
+	preview_curve_lbl.text = "Cost: 0(%d) 1(%d) 2(%d) 3+(%d)  ·  Chan: ●%d ●●%d ●●●%d" % [
 		int(costs[0]), int(costs[1]), int(costs[2]), int(costs[3]),
 		int(pitches[0]), int(pitches[1]), int(pitches[2])
 	]
+	preview_curve_lbl.tooltip_text = "Cost Curve (cards at 0 / 1 / 2 / 3+ Cost) and Channel Curve (cards that Channel for +1 / +2 / +3 Charge)."
+	preview_curve_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+	preview_curve_lbl.mouse_default_cursor_shape = Control.CURSOR_HELP
+
+	# Populate 2-column compact card preview rows (hover shows full CardWidget!)
+	_hide_card_hover()
+	if preview_cards_grid != null:
+		for ch: Node in preview_cards_grid.get_children():
+			preview_cards_grid.remove_child(ch)
+			ch.queue_free()
+		var counts: Dictionary = {}
+		for cid: StringName in cids:
+			counts[cid] = int(counts.get(cid, 0)) + 1
+		var unique_defs: Array[CardDef] = []
+		for cid_v: Variant in counts.keys():
+			var cdef: CardDef = CardCatalog.get_card_def(cid_v as StringName)
+			if cdef != null:
+				unique_defs.append(cdef)
+		unique_defs.sort_custom(func(a: CardDef, b: CardDef) -> bool:
+			if a.cost != b.cost:
+				return a.cost < b.cost
+			return a.display_name < b.display_name
+		)
+		for cdef: CardDef in unique_defs:
+			var cnt: int = int(counts.get(cdef.id, 1))
+			var row_p := PanelContainer.new()
+			row_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row_p.mouse_filter = Control.MOUSE_FILTER_STOP
+			row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			var st_col: Color = DuelTypes.style_color(cdef.style)
+			var idle_sb := DuelTheme.make_pill_box(Color("#121827"), st_col.darkened(0.35), 1, 6, 8, 5)
+			var hov_sb := DuelTheme.make_pill_box(Color("#1b2540"), st_col, 1, 6, 8, 5)
+			row_p.add_theme_stylebox_override("panel", idle_sb)
+			row_p.mouse_entered.connect(func() -> void:
+				row_p.add_theme_stylebox_override("panel", hov_sb)
+				_show_card_hover(cdef, row_p)
+			)
+			row_p.mouse_exited.connect(func() -> void:
+				row_p.add_theme_stylebox_override("panel", idle_sb)
+				_hide_card_hover(row_p)
+			)
+			var rh := HBoxContainer.new()
+			rh.add_theme_constant_override("separation", 6)
+			rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row_p.add_child(rh)
+
+			var orb_bg: Color = Color("#475569") if cdef.cost == 0 else (Color("#ca8a04") if cdef.cost == 1 else (Color("#ea580c") if cdef.cost == 2 else Color("#dc2626")))
+			var orb_bd: Color = Color("#cbd5e1") if cdef.cost == 0 else (Color("#fef08a") if cdef.cost == 1 else (Color("#fed7aa") if cdef.cost == 2 else Color("#fecaca")))
+			var c_orb := PanelContainer.new()
+			c_orb.custom_minimum_size = Vector2(20, 20)
+			c_orb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			c_orb.add_theme_stylebox_override("panel", DuelTheme.make_box(orb_bg, orb_bd, 1, 10, 0))
+			c_orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var c_lbl := Label.new()
+			c_lbl.text = "%d" % cdef.cost
+			c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			c_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			c_lbl.add_theme_font_size_override("font_size", 12)
+			c_lbl.add_theme_color_override("font_color", Color.WHITE)
+			c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c_orb.add_child(c_lbl)
+			rh.add_child(c_orb)
+
+			var st_ic: Control = DuelIcon.make_style(cdef.style, 14.0)
+			st_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(st_ic)
+
+			var nm_lbl := Label.new()
+			nm_lbl.text = cdef.display_name
+			nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nm_lbl.clip_text = true
+			nm_lbl.add_theme_font_size_override("font_size", 13)
+			nm_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_PRIMARY)
+			nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(nm_lbl)
+
+			var p_bg: Color = Color("#0e3a4d") if cdef.charge >= 3 else (Color("#423007") if cdef.charge == 2 else Color("#431f0c"))
+			var p_bd: Color = Color("#22d3ee") if cdef.charge >= 3 else (Color("#facc15") if cdef.charge == 2 else Color("#fb923c"))
+			var p_tx: Color = Color("#67e8f9") if cdef.charge >= 3 else (Color("#fef08a") if cdef.charge == 2 else Color("#fed7aa"))
+			var ch_pill := PanelContainer.new()
+			ch_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ch_pill.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(p_bg, p_bd, 1, 6, 5, 1))
+			ch_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var ch_lbl := Label.new()
+			ch_lbl.text = "⚡+%d" % cdef.charge
+			ch_lbl.add_theme_font_size_override("font_size", 11)
+			ch_lbl.add_theme_color_override("font_color", p_tx)
+			ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ch_pill.add_child(ch_lbl)
+			rh.add_child(ch_pill)
+
+			var cnt_lbl := Label.new()
+			cnt_lbl.text = "×%d" % cnt
+			cnt_lbl.add_theme_font_size_override("font_size", 13)
+			cnt_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+			cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(cnt_lbl)
+
+			preview_cards_grid.add_child(row_p)
 	preview_edit_btn.text = "✦ Clone Deck" if is_preset else "✦ Edit Deck"
 	var valid_deck: bool = bool(val["valid"])
 	start_duel_btn.disabled = not valid_deck
@@ -698,6 +859,42 @@ func _to_string_name_array(raw: Variant) -> Array[StringName]:
 		for item: Variant in raw:
 			out.append(StringName(String(item)))
 	return out
+
+
+func _show_card_hover(cdef: CardDef, anchor: Control) -> void:
+	if _hover_card_host == null or cdef == null or anchor == null:
+		return
+	for ch: Node in _hover_card_host.get_children():
+		_hover_card_host.remove_child(ch)
+		ch.queue_free()
+	var ci := CardInstance.new(99999, cdef, 0)
+	var cw := CardWidget.new()
+	cw.setup(ci, cdef.cost, false, false, false, false, false, false, 1.0, false)
+	cw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_card_host.add_child(cw)
+	var csz: Vector2 = cw.get_combined_minimum_size()
+	cw.size = csz
+	_hover_card_host.size = csz
+
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var a_rect: Rect2 = anchor.get_global_rect()
+	var box_rect: Rect2 = preview_box.get_global_rect() if preview_box != null else a_rect
+	# Place cleanly to the left of the Deck Preview panel so it never covers the decklist row
+	var tx: float = box_rect.position.x - csz.x - 14.0
+	if tx < 10.0:
+		tx = clampf(a_rect.position.x + a_rect.size.x + 12.0, 10.0, maxf(10.0, vp_sz.x - csz.x - 10.0))
+	var ty: float = clampf(a_rect.position.y - csz.y * 0.35, 12.0, maxf(12.0, vp_sz.y - csz.y - 12.0))
+	_hover_card_host.position = Vector2(roundf(tx), roundf(ty))
+	_hover_card_source = anchor
+	_hover_card_host.visible = true
+
+
+func _hide_card_hover(source: Control = null) -> void:
+	if source != null and _hover_card_source != null and source != _hover_card_source:
+		return
+	_hover_card_source = null
+	if _hover_card_host != null:
+		_hover_card_host.visible = false
 
 
 func _hero_color(hid: StringName) -> Color:

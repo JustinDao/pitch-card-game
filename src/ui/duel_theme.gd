@@ -71,7 +71,7 @@ static func build_theme() -> Theme:
 	tip_sb.shadow_offset = Vector2(0.0, 3.0)
 	t.set_stylebox("panel", "TooltipPanel", tip_sb)
 	t.set_color("font_color", "TooltipLabel", TEXT_PRIMARY)
-	t.set_font_size("font_size", "TooltipLabel", 13)
+	t.set_font_size("font_size", "TooltipLabel", 14)
 
 	return t
 
