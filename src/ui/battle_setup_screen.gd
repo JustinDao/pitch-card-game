@@ -272,14 +272,10 @@ func _build_ui() -> void:
 	opp_vb.add_child(opp_flow)
 
 	rival_btns.clear()
-	for opt: Dictionary in [
-		{"id": &"random", "label": "Random"},
-		{"id": &"sera", "label": "Sera"},
-		{"id": &"kade", "label": "Kade"},
-		{"id": &"lyra", "label": "Lyra"},
-		{"id": &"vane", "label": "Vane"},
-		{"id": &"vex", "label": "Vex"},
-	]:
+	var rival_opts: Array[Dictionary] = [{"id": &"random", "label": "Random"}]
+	for h_opt: HeroDef in CardCatalog.get_all_heroes():
+		rival_opts.append({"id": h_opt.id, "label": h_opt.display_name})
+	for opt: Dictionary in rival_opts:
 		var rid: StringName = opt["id"] as StringName
 		var rb := Button.new()
 		rb.text = String(opt["label"])
@@ -705,13 +701,8 @@ func _to_string_name_array(raw: Variant) -> Array[StringName]:
 
 
 func _hero_color(hid: StringName) -> Color:
-	match hid:
-		&"sera": return Color("#e07a2f")
-		&"kade": return Color("#9d4edd")
-		&"lyra": return Color("#2ec4b6")
-		&"vane": return Color("#e11d48")
-		&"vex": return Color("#ef4444")
-		_: return DuelTheme.ACCENT_GOLD
+	var h: HeroDef = CardCatalog.get_hero_def(hid)
+	return h.accent_color if h != null else DuelTheme.ACCENT_GOLD
 
 
 func _load_portrait(hid: StringName) -> Texture2D:

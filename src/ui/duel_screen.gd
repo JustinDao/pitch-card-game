@@ -1286,13 +1286,10 @@ func _build_hero_select_modal() -> void:
 	rival_row.add_child(r_lbl)
 
 	rival_picker_btns.clear()
-	for r_opt: Dictionary in [
-		{"id": &"random", "label": "Random Rival"},
-		{"id": &"sera", "label": "vs Sera"},
-		{"id": &"kade", "label": "vs Kade"},
-		{"id": &"lyra", "label": "vs Lyra"},
-		{"id": &"vane", "label": "vs Vane"},
-	]:
+	var legacy_rival_opts: Array[Dictionary] = [{"id": &"random", "label": "Random Rival"}]
+	for h_opt: HeroDef in CardCatalog.get_all_heroes():
+		legacy_rival_opts.append({"id": h_opt.id, "label": "vs %s" % h_opt.display_name})
+	for r_opt: Dictionary in legacy_rival_opts:
 		var rid: StringName = r_opt["id"] as StringName
 		var rb := Button.new()
 		rb.text = String(r_opt["label"])
@@ -1308,26 +1305,15 @@ func _build_hero_select_modal() -> void:
 	grid.add_theme_constant_override("v_separation", 14)
 	vbox.add_child(grid)
 
-	_add_hero_choice_card(
-		grid, &"sera", "SERA — Foundry Enforcer (HEX / BRAWL)",
-		"Signature: Piston Jab (Cost 2: 3 Pwr, or 4 Pwr after another Attack)\nChannel Hex Overclock haymakers early, armor up, and crush in Cycle 2.",
-		Color("#e07a2f")
-	)
-	_add_hero_choice_card(
-		grid, &"kade", "KADE — Nightwire Blade (SHADOW / CHEM)",
-		"Signature: Flicker Cut (Cost 1: 1 Pwr — On-Hit peek & Channel top card)\nChain fast Sync [Shadow] cuts, disrupt hand/Chamber, and set parry traps.",
-		Color("#9d4edd")
-	)
-	_add_hero_choice_card(
-		grid, &"lyra", "LYRA — Spark Alchemist (HEX / CHEM)",
-		"Signature: Arcane Volley (Cost 1: 1 Pwr + 1 per card Channeled, max 3)\nWeave Techniques into Spell-Weave barrages and draw through your deck.",
-		Color("#2ec4b6")
-	)
-	_add_hero_choice_card(
-		grid, &"vane", "VANE — Pit Sovereign (BRAWL / SHADOW)",
-		"Signature: Grudge Hook (Cost 2: 3 Pwr, or 4 Pwr Revenge if hurt last turn)\nAbsorb pressure, punish swings with Counter-Grapple, and launch Revenge blows.",
-		Color("#e11d48")
-	)
+	for h: HeroDef in CardCatalog.get_all_heroes():
+		var title_line: String = "%s — %s (%s / %s)" % [
+			h.display_name.to_upper(),
+			h.subtitle,
+			DuelTypes.style_name(h.primary_style).to_upper(),
+			DuelTypes.style_name(h.secondary_style).to_upper(),
+		]
+		var desc_line: String = "Signature: %s — %s" % [h.signature_name, h.signature_text]
+		_add_hero_choice_card(grid, h.id, title_line, desc_line, h.accent_color)
 
 
 func _set_picked_rival(rid: StringName) -> void:
@@ -2554,7 +2540,8 @@ func _refresh_ui() -> void:
 	opp_pills_box.add_child(_make_hud_chip("Deck %d" % rival.deck.size(), Color("#26334d"), DuelTheme.TEXT_MUTED))
 	if rival.chamber != null:
 		opp_pills_box.add_child(_make_hud_chip("Chamber", DuelTheme.BORDER_BRASS, DuelTheme.ACCENT_GOLD))
-	if rival.took_hp_damage_since_last_turn and rival.hero.id == &"vane":
+	var rival_has_brawl: bool = (rival.hero.primary_style == DuelTypes.Style.BRAWL or rival.hero.secondary_style == DuelTypes.Style.BRAWL)
+	if rival.took_hp_damage_since_last_turn and rival_has_brawl:
 		opp_pills_box.add_child(_make_hud_chip("REVENGE", Color("#f43f5e"), Color("#fecdd3")))
 	opp_pills_box.add_child(_make_hud_chip("T%d" % engine.turn_number, Color("#26334d"), DuelTheme.TEXT_MUTED))
 	opp_scrap_btn.text = "Scrap (%d)" % rival.scrap.size()
@@ -2568,7 +2555,8 @@ func _refresh_ui() -> void:
 		player_hp_bar, player_hp_val_lbl, player_shield_badge, player_shield_lbl,
 		human.hp, human.max_hp, human.shield
 	)
-	if human.took_hp_damage_since_last_turn and human.hero.id == &"vane":
+	var human_has_brawl: bool = (human.hero.primary_style == DuelTypes.Style.BRAWL or human.hero.secondary_style == DuelTypes.Style.BRAWL)
+	if human.took_hp_damage_since_last_turn and human_has_brawl:
 		player_status_pill.visible = true
 		player_status_lbl.text = "REVENGE"
 	else:

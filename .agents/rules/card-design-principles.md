@@ -45,6 +45,7 @@ description: Card design, power-curve, terminology, visual hierarchy, and Syndic
   - **Card Outer Border:** Always the card's **Syndicate Style color** (never turns green for playability or gold for Overclock). Indicate playability subtly via a soft outer drop-shadow halo.
   - **Cost Orb (Top-Left):** Static 4-step Heat Ramp (`0` Silver-Slate, `1` Warm Gold, `2` Burnt Orange, `3+` Crimson) — never changes color based on current Charge/playability.
   - **Top Pitch Strip & Pip Pill (Top-Right):** Dedicated 3-tier Channel indicator (`+1` Ember `●`, `+2` Amber-Gold `●●`, `+3` Cyan `●●●`), decoupled from Syndicate Style.
+- **Single Source of Truth (Hero & Style Data):** Never hardcode Hero accent colors, names, styles, or Signature text in UI screens (`BattleSetupScreen`, `DuelScreen`, `DeckbuilderScreen`, `SplashMenu`). Always read directly from `CardCatalog.get_hero_def()` / `CardCatalog.get_all_heroes()` and `DuelTypes.style_color()`. Every Hero's `accent_color` must be visually distinct (enforced by `tests/test_runner.gd`).
 - **Keyword Readability:** Start mid-card keywords (`Overclock:`, `On-Hit:`, `Counter:`, `Chambered:`, `Spell-Weave:`, `Revenge:`) on a new line with subtle tinting, and provide Hearthstone-style hover reminder cards.
 
 ## 5. Distinct Syndicate Art Styles (`512×288` 16:9 PNGs)

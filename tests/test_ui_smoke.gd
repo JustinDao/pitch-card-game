@@ -45,6 +45,22 @@ func _run() -> void:
 	_assert(screen.battle_setup_screen != null, "BattleSetupScreen mounts cleanly")
 	_assert(screen.deckbuilder_screen != null, "DeckbuilderScreen mounts cleanly")
 
+	# 1b. Single-source-of-truth & distinct Hero accent color checks
+	for hi: int in range(heroes.size()):
+		var h_i: HeroDef = heroes[hi]
+		_assert(
+			screen.battle_setup_screen._hero_color(h_i.id) == h_i.accent_color,
+			"BattleSetupScreen._hero_color(%s) matches CardCatalog accent_color" % String(h_i.id)
+		)
+		for hj: int in range(hi + 1, heroes.size()):
+			var ca: Color = h_i.accent_color
+			var cb: Color = heroes[hj].accent_color
+			var rgb_dist: float = Vector3(ca.r - cb.r, ca.g - cb.g, ca.b - cb.b).length()
+			_assert(
+				rgb_dist >= 0.25,
+				"Hero accent colors distinct: %s vs %s (dist=%.3f)" % [String(h_i.id), String(heroes[hj].id), rgb_dist]
+			)
+
 	# 2. Open Deckbuilder & verify it opens and closes cleanly
 	screen.show_deckbuilder()
 	await _pump(3)

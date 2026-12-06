@@ -1014,7 +1014,7 @@ static func _register_heroes() -> void:
 	sera.subtitle = "Foundry Enforcer"
 	sera.primary_style = DuelTypes.Style.HEX
 	sera.secondary_style = DuelTypes.Style.BRAWL
-	sera.accent_color = Color("#e07a2f")
+	sera.accent_color = Color("#38bdf8")
 	sera.portrait_path = "res://assets/art/heroes/sera.png"
 	sera.signature_id = &"piston_jab"
 	sera.signature_name = "Piston Jab"
@@ -1105,7 +1105,7 @@ static func _register_heroes() -> void:
 	vane.subtitle = "Pit Sovereign"
 	vane.primary_style = DuelTypes.Style.BRAWL
 	vane.secondary_style = DuelTypes.Style.SHADOW
-	vane.accent_color = Color("#e11d48")
+	vane.accent_color = Color("#f97316")
 	vane.portrait_path = "res://assets/art/heroes/vane.png"
 	vane.signature_id = &"grudge_hook"
 	vane.signature_name = "Grudge Hook"
