@@ -502,8 +502,29 @@ static func _simulate_turn_line(
 				if c.overclock_stacks > 0 and c.def.overclock_next_attack_bonus > 0:
 					next_atk_buff += c.def.overclock_next_attack_bonus
 				for op_dict: Dictionary in c.def.ops:
+					var min_s_sim: int = int(op_dict.get("min_scrap", 0))
+					if min_s_sim > 0 and p.scrap.size() < min_s_sim:
+						continue
+					var min_m_sim: int = int(op_dict.get("min_momentum", 0))
+					if min_m_sim > 0 and (atk_count + tech_count - 1) < min_m_sim:
+						continue
 					var opn: String = String(op_dict.get("op", ""))
 					match opn:
+						"exile_enemy_scrap":
+							var ex_n: int = mini(int(op_dict.get("amount", 3)), opp.scrap.size())
+							var sh_ex: int = int(op_dict.get("base_shield", 0)) + (int(op_dict.get("bonus_shield", 0)) if ex_n >= 2 else 0)
+							self_shield_sim += sh_ex
+							total_val += float(sh_ex) * 1.15 + float(ex_n) * (0.95 if opp.hero.primary_style == DuelTypes.Style.FORGE else 0.25)
+						"reforge_from_scrap":
+							if not p.scrap.is_empty():
+								total_val += 2.6 if p.deck.size() <= 12 else 1.9
+						"gain_charge":
+							var gc_a: int = int(op_dict.get("amount", 1))
+							var gc_st: DuelTypes.Style = op_dict.get("style", DuelTypes.Style.COMMON) as DuelTypes.Style
+							for _gc: int in range(gc_a):
+								pool_pips.append(gc_st)
+							charge_left = pool_pips.size()
+							total_val += float(gc_a) * 0.45
 						"draw":
 							total_val += float(int(op_dict.get("amount", 0))) * 3.1
 						"buff_next_attack":
@@ -543,6 +564,12 @@ static func _simulate_turn_line(
 					pwr += c.def.bonus_power_if_technique_played
 				if c.def.bonus_power_if_damaged_last_turn > 0 and p.took_hp_damage_since_last_turn:
 					pwr += c.def.bonus_power_if_damaged_last_turn
+				if c.def.salvage_bonus_power > 0 and p.scrap.size() >= c.def.salvage_threshold:
+					pwr += c.def.salvage_bonus_power
+				if c.def.momentum_bonus_power > 0 and (atk_count + tech_count) >= c.def.momentum_threshold:
+					pwr += c.def.momentum_bonus_power
+				if c.def.bonus_power_if_enemy_wall > 0 and (opp_shield_sim > 0 or opp.scrap.size() >= 5):
+					pwr += c.def.bonus_power_if_enemy_wall
 				if from_ch and c.def.chambered_bonus_power > 0:
 					if c.def.chambered_low_hp_threshold <= 0 or opp.hp <= c.def.chambered_low_hp_threshold:
 						pwr += c.def.chambered_bonus_power
@@ -598,6 +625,12 @@ static func _simulate_turn_line(
 					spwr += p.signature_bonus_power
 					if p.signature_bonus_power < 2:
 						total_val += 1.4
+				&"anvil_breaker":
+					if p.scrap.size() >= 7:
+						spwr += 1
+				&"chrono_snap":
+					if (atk_count + tech_count) >= 1:
+						spwr += 1
 			var sdmg: int = maxi(0, spwr - opp_shield_sim)
 			opp_shield_sim = maxi(0, opp_shield_sim - spwr)
 			atk_count += 1
@@ -674,6 +707,12 @@ static func _eval_sim_card_play(
 		if c.overclock_stacks > 0 and c.def.overclock_shield_on_play > 0:
 			priority += float(c.def.overclock_shield_on_play) * 1.15
 		for op_dict: Dictionary in c.def.ops:
+			var min_s_op: int = int(op_dict.get("min_scrap", 0))
+			if min_s_op > 0 and p.scrap.size() < min_s_op:
+				continue
+			var min_m_op: int = int(op_dict.get("min_momentum", 0))
+			if min_m_op > 0 and (p.cards_played_this_turn + tech_count) < min_m_op:
+				continue
 			var opn: String = String(op_dict.get("op", ""))
 			match opn:
 				"draw":
@@ -704,6 +743,16 @@ static func _eval_sim_card_play(
 					if not bool(op_dict.get("require_overclock", false)) or c.overclock_stacks > 0:
 						if not p.scrap.is_empty():
 							priority += 2.8 if p.deck.size() <= 10 else 1.5
+				"exile_enemy_scrap":
+					var ex_p: int = mini(int(op_dict.get("amount", 3)), opp.scrap.size())
+					var sh_p: int = int(op_dict.get("base_shield", 0)) + (int(op_dict.get("bonus_shield", 0)) if ex_p >= 2 else 0)
+					priority += float(sh_p) * 1.15 + float(ex_p) * (1.1 if opp.hero.primary_style == DuelTypes.Style.FORGE else 0.25)
+				"reforge_from_scrap":
+					var min_s_rf: int = int(op_dict.get("min_scrap", 0))
+					if p.scrap.size() >= maxi(1, min_s_rf):
+						priority += 3.0 if p.deck.size() <= 12 else 2.2
+				"gain_charge":
+					priority += float(int(op_dict.get("amount", 1))) * 1.45
 				"gain_self_charge":
 					priority += 2.2
 		if not from_ch and c.uid == reserve_uid:
@@ -716,6 +765,12 @@ static func _eval_sim_card_play(
 			pwr += c.def.bonus_power_if_technique_played
 		if c.def.bonus_power_if_damaged_last_turn > 0 and p.took_hp_damage_since_last_turn:
 			pwr += c.def.bonus_power_if_damaged_last_turn
+		if c.def.salvage_bonus_power > 0 and p.scrap.size() >= c.def.salvage_threshold:
+			pwr += c.def.salvage_bonus_power
+		if c.def.momentum_bonus_power > 0 and (p.cards_played_this_turn + tech_count) >= c.def.momentum_threshold:
+			pwr += c.def.momentum_bonus_power
+		if c.def.bonus_power_if_enemy_wall > 0 and (opp_shield_sim > 0 or opp.scrap.size() >= 5):
+			pwr += c.def.bonus_power_if_enemy_wall
 		if from_ch and c.def.chambered_bonus_power > 0:
 			if c.def.chambered_low_hp_threshold <= 0 or opp.hp <= c.def.chambered_low_hp_threshold:
 				pwr += c.def.chambered_bonus_power
@@ -791,6 +846,12 @@ static func _eval_sim_signature(
 				spwr += 1
 		&"static_verdict":
 			spwr += p.signature_bonus_power
+		&"anvil_breaker":
+			if p.scrap.size() >= 7:
+				spwr += 1
+		&"chrono_snap":
+			if (p.cards_played_this_turn + atk_count) >= 1:
+				spwr += 1
 	var sdmg: int = maxi(0, spwr - opp_shield_sim)
 	var val: float = float(sdmg) * (0.25 if (opp_free_block_rem > 0 and sdmg <= opp_free_block_rem) else 1.22)
 	if p.hero.signature_id == &"static_verdict":
@@ -831,6 +892,10 @@ static func _sim_on_hit_value(c: CardInstance, opp: PlayerState, opp_chamber_up:
 					v += 1.6
 			"queue_enemy_discard":
 				v += 2.3
+			"reforge_from_scrap":
+				v += 2.0
+			"gain_charge":
+				v += float(int(op_dict.get("amount", 1))) * 1.1
 			"tax_enemy_signature":
 				v += 1.0
 			"mill_enemy_deck":

@@ -89,7 +89,7 @@ func test_art_assets_shaders_and_game_feel() -> bool:
 	# 1b. Verify ALL 112 unique card illustrations (111 deck cards + surge_cell) + 5 Hero Signature illustrations (512x288) & DuelIcon BBCode/textures
 	var all_check_cards: Array[CardDef] = CardCatalog.get_all_deck_cards()
 	all_check_cards.append(CardCatalog.get_card_def(&"surge_cell"))
-	check(all_check_cards.size() == 112, "catalog_has_112_unique_cards", "got %d" % all_check_cards.size())
+	check(all_check_cards.size() == 136, "catalog_has_136_unique_cards", "got %d" % all_check_cards.size())
 	for cdef: CardDef in all_check_cards:
 		var c_tex: Texture2D = CardWidget.get_card_art_texture(cdef.art_path)
 		check(
@@ -627,7 +627,7 @@ func test_deck_store_and_custom_deck_match() -> bool:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
 
 	var presets: Array[Dictionary] = DeckStore.get_preset_decks()
-	check(presets.size() == 5, "deck_store_has_5_hero_presets", "got %d" % presets.size())
+	check(presets.size() == 7, "deck_store_has_7_hero_presets", "got %d" % presets.size())
 
 	var sera_ids: Array[StringName] = DeckStore.clone_preset_card_ids(&"sera")
 	var valid_res: Dictionary = DeckStore.validate_deck(&"sera", sera_ids)

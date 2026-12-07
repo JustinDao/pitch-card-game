@@ -18,6 +18,8 @@ enum Style {
 	SHADOW,
 	CHEM,
 	NULL_STYLE,
+	FORGE,
+	PULSE,
 	WILD,
 }
 
@@ -56,6 +58,10 @@ static func style_name(style: Style) -> String:
 			return "Chem"
 		Style.NULL_STYLE:
 			return "Null"
+		Style.FORGE:
+			return "Forge"
+		Style.PULSE:
+			return "Pulse"
 		Style.WILD:
 			return "Wild"
 		_:
@@ -74,6 +80,10 @@ static func style_color(style: Style) -> Color:
 			return Color("#2ec4b6") # Zaunite chem-teal
 		Style.NULL_STYLE:
 			return Color("#ef4444") # Signal-Crimson Null dampener
+		Style.FORGE:
+			return Color("#eab308") # Molten Brass / Anvil Gold
+		Style.PULSE:
+			return Color("#ec4899") # Neon Chrono-Magenta
 		Style.WILD:
 			return Color("#ffbe0b") # Golden Surge Core
 		_:

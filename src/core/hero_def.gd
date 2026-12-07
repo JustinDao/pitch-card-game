@@ -18,5 +18,10 @@ extends Resource
 @export var signature_grants_action: bool = false
 @export var signature_flicker_peek: bool = false
 
+@export var archetype: String = ""
+@export var difficulty: String = ""
+@export var lore: String = ""
+@export var playstyle: String = ""
+
 # 12 card IDs (2 copies of each = 24-card starter deck)
 @export var starter_card_ids: Array[StringName] = []

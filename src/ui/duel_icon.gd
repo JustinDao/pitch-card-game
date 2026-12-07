@@ -11,6 +11,8 @@ enum Kind {
 	STYLE_SHADOW,
 	STYLE_CHEM,
 	STYLE_NULL,
+	STYLE_FORGE,
+	STYLE_PULSE,
 	STYLE_WILD,
 	TYPE_ATTACK,
 	TYPE_TECHNIQUE,
@@ -37,6 +39,10 @@ static func kind_for_style(style: DuelTypes.Style) -> Kind:
 			return Kind.STYLE_CHEM
 		DuelTypes.Style.NULL_STYLE:
 			return Kind.STYLE_NULL
+		DuelTypes.Style.FORGE:
+			return Kind.STYLE_FORGE
+		DuelTypes.Style.PULSE:
+			return Kind.STYLE_PULSE
 		DuelTypes.Style.WILD:
 			return Kind.STYLE_WILD
 		_:
@@ -105,6 +111,10 @@ static func style_icon_res_path(style: DuelTypes.Style) -> String:
 			return "res://assets/art/icons/style_chem.png"
 		DuelTypes.Style.NULL_STYLE:
 			return "res://assets/art/icons/style_null.png"
+		DuelTypes.Style.FORGE:
+			return "res://assets/art/icons/style_forge.png"
+		DuelTypes.Style.PULSE:
+			return "res://assets/art/icons/style_pulse.png"
 		_:
 			return "res://assets/art/icons/style_common.png"
 
@@ -122,6 +132,8 @@ static func format_syndicate_bbcode(raw_text: String, icon_px: int = 13, break_b
 			"Chambered:",
 			"Spell-Weave:",
 			"Revenge:",
+			"Salvage ",
+			"Momentum ",
 			"Sync [",
 		]:
 			var mid_tok: String = ". " + kw_lead
@@ -137,6 +149,14 @@ static func format_syndicate_bbcode(raw_text: String, icon_px: int = 13, break_b
 		["On-Hit:", "fdba74"],
 		["Spell-Weave:", "67e8f9"],
 		["Revenge:", "fda4af"],
+		["Salvage 4:", "fde047"],
+		["Salvage 5:", "fde047"],
+		["Salvage 6:", "fde047"],
+		["Salvage 8:", "fde047"],
+		["Momentum 1:", "f472b6"],
+		["Momentum 2:", "f472b6"],
+		["Momentum 3:", "f472b6"],
+		["Reforge", "fde047"],
 		["Ephemeral:", "cbd5e1"],
 		["Ignores Shield", "fca5a5"],
 	]
@@ -155,6 +175,8 @@ static func format_syndicate_bbcode(raw_text: String, icon_px: int = 13, break_b
 		{"name": "Shadow", "style": DuelTypes.Style.SHADOW, "hex_col": "c084fc"},
 		{"name": "Chem", "style": DuelTypes.Style.CHEM, "hex_col": "5eead4"},
 		{"name": "Null", "style": DuelTypes.Style.NULL_STYLE, "hex_col": "f87171"},
+		{"name": "Forge", "style": DuelTypes.Style.FORGE, "hex_col": "facc15"},
+		{"name": "Pulse", "style": DuelTypes.Style.PULSE, "hex_col": "f472b6"},
 		{"name": "Common", "style": DuelTypes.Style.COMMON, "hex_col": "cbd5e1"},
 	]
 	for sp: Dictionary in specs:
@@ -259,6 +281,24 @@ static func get_card_keyword_reminders(def: CardDef) -> Array[Dictionary]:
 			"color": Color("#fca5a5"),
 			"body": "Moves the top card of your Scrap back to the bottom of your Deck (no Overclock).",
 		})
+	if def.salvage_threshold > 0 or txt.contains("Salvage "):
+		out.append({
+			"title": "Salvage N",
+			"color": Color("#fde047"),
+			"body": "Active when you have at least N cards in your Scrap pile.",
+		})
+	if txt.contains("Reforge"):
+		out.append({
+			"title": "Reforge",
+			"color": Color("#fde047"),
+			"body": "Moves a card from your Scrap to the bottom of your Deck and grants it +1 Overclock.",
+		})
+	if def.momentum_threshold > 0 or txt.contains("Momentum "):
+		out.append({
+			"title": "Momentum N",
+			"color": Color("#f472b6"),
+			"body": "Active if you have already played at least N cards earlier this turn.",
+		})
 	if def.is_ephemeral:
 		out.append({
 			"title": "Ephemeral",
@@ -266,6 +306,70 @@ static func get_card_keyword_reminders(def: CardDef) -> Array[Dictionary]:
 			"body": "Vanishes after use. Cannot be set in Chamber.",
 		})
 	return out
+
+
+static func build_keyword_reminder_panel(def: CardDef) -> PanelContainer:
+	if def == null:
+		return null
+	var reminders: Array[Dictionary] = get_card_keyword_reminders(def)
+	if reminders.is_empty():
+		return null
+
+	var card_p := PanelContainer.new()
+	card_p.custom_minimum_size = Vector2(248.0, 0.0)
+	card_p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tip_sb: StyleBoxFlat = DuelTheme.make_pill_box(Color(0.055, 0.075, 0.13, 0.97), Color("#3b4a6b"), 1, 10, 12, 10)
+	tip_sb.shadow_size = 10
+	tip_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	tip_sb.shadow_offset = Vector2(0.0, 4.0)
+	card_p.add_theme_stylebox_override("panel", tip_sb)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 7)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_p.add_child(vb)
+
+	for r_idx: int in range(reminders.size()):
+		if r_idx > 0:
+			var div := ColorRect.new()
+			div.custom_minimum_size = Vector2(0.0, 1.0)
+			div.color = Color(0.24, 0.30, 0.44, 0.55)
+			div.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_child(div)
+
+		var rem: Dictionary = reminders[r_idx]
+		var col: Color = rem["color"] as Color
+		var entry_vb := VBoxContainer.new()
+		entry_vb.add_theme_constant_override("separation", 2)
+		entry_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(entry_vb)
+
+		var title_rtl := RichTextLabel.new()
+		title_rtl.bbcode_enabled = true
+		title_rtl.fit_content = true
+		title_rtl.scroll_active = false
+		title_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title_rtl.custom_minimum_size = Vector2(224.0, 0.0)
+		title_rtl.add_theme_font_size_override("normal_font_size", 15)
+		title_rtl.add_theme_color_override("default_color", col)
+		title_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_rtl.text = format_syndicate_bbcode(String(rem["title"]), 14)
+		entry_vb.add_child(title_rtl)
+
+		var body_rtl := RichTextLabel.new()
+		body_rtl.bbcode_enabled = true
+		body_rtl.fit_content = true
+		body_rtl.scroll_active = false
+		body_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body_rtl.custom_minimum_size = Vector2(224.0, 0.0)
+		body_rtl.add_theme_font_size_override("normal_font_size", 15)
+		body_rtl.add_theme_color_override("default_color", Color("#cbd5e1"))
+		body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		body_rtl.text = format_syndicate_bbcode(String(rem["body"]), 13)
+		entry_vb.add_child(body_rtl)
+
+	return card_p
 
 
 static func get_style_texture(style: DuelTypes.Style, px: int = 16) -> ImageTexture:
@@ -383,6 +487,18 @@ static func _build_glyph_primitives(p_kind: Kind, c: Vector2, r: float, col: Col
 			for i: int in range(8):
 				list.append({"t": "seg", "a": ring[i], "b": ring[(i + 1) % 8], "w": 2.0, "col": hi})
 			list.append({"t": "seg", "a": c + Vector2(-r * 0.56, r * 0.56), "b": c + Vector2(r * 0.56, -r * 0.56), "w": 2.2, "col": white})
+		Kind.STYLE_FORGE:
+			# Anvil / Hammer silhouette
+			list.append({"t": "seg", "a": c + Vector2(-r * 0.85, -r * 0.35), "b": c + Vector2(r * 0.85, -r * 0.35), "w": 2.8, "col": hi})
+			list.append({"t": "seg", "a": c + Vector2(-r * 0.45, -r * 0.35), "b": c + Vector2(-r * 0.25, r * 0.45), "w": 2.2, "col": col})
+			list.append({"t": "seg", "a": c + Vector2(r * 0.45, -r * 0.35), "b": c + Vector2(r * 0.25, r * 0.45), "w": 2.2, "col": col})
+			list.append({"t": "seg", "a": c + Vector2(-r * 0.65, r * 0.58), "b": c + Vector2(r * 0.65, r * 0.58), "w": 2.4, "col": white})
+		Kind.STYLE_PULSE:
+			# Chrono hourglass / pulse bolt
+			list.append({"t": "seg", "a": c + Vector2(-r * 0.65, -r * 0.78), "b": c + Vector2(r * 0.65, -r * 0.78), "w": 2.0, "col": hi})
+			list.append({"t": "seg", "a": c + Vector2(-r * 0.65, r * 0.78), "b": c + Vector2(r * 0.65, r * 0.78), "w": 2.0, "col": hi})
+			list.append({"t": "seg", "a": c + Vector2(-r * 0.55, -r * 0.75), "b": c + Vector2(r * 0.55, r * 0.75), "w": 2.0, "col": white})
+			list.append({"t": "seg", "a": c + Vector2(r * 0.55, -r * 0.75), "b": c + Vector2(-r * 0.55, r * 0.75), "w": 2.0, "col": col})
 		Kind.TYPE_ATTACK:
 			list.append({"t": "seg", "a": c + Vector2(-r * 0.78, r * 0.78), "b": c + Vector2(r * 0.82, -r * 0.82), "w": 2.2, "col": hi})
 			list.append({"t": "seg", "a": c + Vector2(-r * 0.62, r * 0.12), "b": c + Vector2(-r * 0.12, r * 0.62), "w": 2.0, "col": white})
@@ -442,6 +558,16 @@ func _draw() -> void:
 			draw_circle(c, r * 0.88, dark)
 			draw_arc(c, r * 0.88, 0.0, TAU, 24, hi, 1.8, true)
 			draw_line(c + Vector2(-r * 0.56, r * 0.56), c + Vector2(r * 0.56, -r * 0.56), white, 2.2, true)
+		Kind.STYLE_FORGE:
+			draw_line(c + Vector2(-r * 0.85, -r * 0.35), c + Vector2(r * 0.85, -r * 0.35), hi, 3.0, true)
+			draw_line(c + Vector2(-r * 0.45, -r * 0.35), c + Vector2(-r * 0.25, r * 0.48), col, 2.2, true)
+			draw_line(c + Vector2(r * 0.45, -r * 0.35), c + Vector2(r * 0.25, r * 0.48), col, 2.2, true)
+			draw_line(c + Vector2(-r * 0.65, r * 0.58), c + Vector2(r * 0.65, r * 0.58), white, 2.4, true)
+		Kind.STYLE_PULSE:
+			draw_line(c + Vector2(-r * 0.65, -r * 0.78), c + Vector2(r * 0.65, -r * 0.78), hi, 2.0, true)
+			draw_line(c + Vector2(-r * 0.65, r * 0.78), c + Vector2(r * 0.65, r * 0.78), hi, 2.0, true)
+			draw_line(c + Vector2(-r * 0.55, -r * 0.75), c + Vector2(r * 0.55, r * 0.75), white, 2.0, true)
+			draw_line(c + Vector2(r * 0.55, -r * 0.75), c + Vector2(-r * 0.55, r * 0.75), col, 2.0, true)
 		Kind.STYLE_HEX:
 			var hex := PackedVector2Array()
 			for i: int in range(6):

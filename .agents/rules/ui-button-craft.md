@@ -29,3 +29,9 @@ Keep color-to-intent 100% consistent across `SplashMenu`, `BattleSetupScreen`, `
 - **Never Use Long Single-Line Native `tooltip_text`:** Native Godot `tooltip_text` does not word-wrap and stretches across the screen over other controls. Always use `_wire_hud_tooltip(ctrl, title, body, accent_col)` (which renders the unified `248px` word-wrapped obsidian-glass reminder card above/below the hovered HUD control) so card keyword reminders and HUD tooltips look 100% identical.
 - **Mirrored Player / Rival HUD Bars:** The top Rival bar and bottom Player bar must mirror the exact same structure, icon language, order, and sizing (`50×50` Portrait + Nameplate/Deck/Revenge/HP → Divider → Signature Medallion + Action Gem + Charge Core Rail → Divider → Utility buttons).
 
+## 5. Readable Typography Scale & Line Measure (`better-typography`)
+- **Size Floors:** Long-form reading prose (Hero lore, playstyles, Signature rules, modal/tutorial copy) starts at **`17px`** (`16px` global theme default); compact UI controls/badges stay at `13–15px` (never sub-`12px` for readable labels).
+- **Line-Height:** Multi-line body copy uses generous breathing room (`line_spacing = 5–6` on `Label`, `line_separation = 5` on `RichTextLabel`, targeting `~1.45–1.55×` line-height).
+- **Measure Cap (`60–75 chars/line`):** Never stretch prose across a full 1000px panel; split wide dossier/description panels into 2 columns or cap container width so lines stay comfortably scannable.
+
+

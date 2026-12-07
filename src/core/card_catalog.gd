@@ -15,6 +15,8 @@ static func ensure_initialized() -> void:
 	_register_lyra_cards()
 	_register_vane_cards()
 	_register_null_cards()
+	_register_forge_cards()
+	_register_pulse_cards()
 	_register_expansion_cards()
 	_register_common_cards()
 	_register_tokens()
@@ -150,9 +152,9 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"haymaker", "Haymaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		2, 5, 3, 1, "Chambered: +2 Power."
+		2, 6, 3, 1, "Chambered: +1 Power."
 	)
-	c.chambered_bonus_power = 2
+	c.chambered_bonus_power = 1
 
 	c = _make_card(
 		&"guard_breaker", "Guard Breaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
@@ -171,10 +173,10 @@ static func _register_sera_cards() -> void:
 
 	c = _make_card(
 		&"volt_uppercut", "Volt Uppercut", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
-		1, 2, 2, 3, "Overclock: +2 Power."
+		1, 3, 3, 3, "Overclock: +1 Power."
 	)
 	c.grants_action = true
-	c.overclock_power_per_stack = 2
+	c.overclock_power_per_stack = 1
 
 	c = _make_card(
 		&"core_slam", "Core Slam", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
@@ -279,7 +281,7 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"smoke_screen", "Smoke Screen", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 3, "Gain Shield 1.\nCounter: +1 Guard."
+		0, 0, 3, 3, "Gain Shield 1.\nCounter: +1 Guard."
 	)
 	c.chamber_counter_extra_guard = 1
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 1}]
@@ -581,11 +583,12 @@ static func _register_null_cards() -> void:
 
 	c = _make_card(
 		&"system_purge", "System Purge", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 3, "Gain Shield 2 & Reclaim 1 card from Scrap to bottom of Deck."
+		1, 0, 3, 3, "Vanish up to 3 cards from enemy Scrap. Gain Shield 2 & Next Attack +2 Power."
 	)
+	c.grants_action = true
 	c.ops = [
-		{"when": "on_play", "op": "shield", "amount": 2},
-		{"when": "on_play", "op": "reclaim_scrap", "amount": 1},
+		{"when": "on_play", "op": "exile_enemy_scrap", "amount": 3, "base_shield": 2, "bonus_shield": 0},
+		{"when": "on_play", "op": "buff_next_attack", "amount": 2},
 	]
 
 	c = _make_card(
@@ -633,24 +636,24 @@ static func _register_null_cards() -> void:
 
 	c = _make_card(
 		&"blackout_pylon", "Blackout Pylon", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.ATTACK,
-		2, 4, 3, 2, "Gain Shield 2.\nOverclock: +1 Power & +1 Shield."
+		2, 4, 2, 2, "+2 Power if enemy has Shield or 5+ Scrap.\nOverclock: +1 Power."
 	)
 	c.overclock_power_per_stack = 1
-	c.ops = [{"when": "on_play", "op": "shield", "amount": 2, "add_overclock_shield": true, "overclock_shield_per_stack": 1}]
+	c.bonus_power_if_enemy_wall = 2
 
 	c = _make_card(
 		&"kill_switch", "Kill-Switch", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.ATTACK,
-		2, 4, 3, 1, "On-Hit: Enemy discards 1 random card next turn."
+		2, 4, 2, 1, "On-Hit: Enemy discards 1 random card next turn."
 	)
 	c.ops = [{"when": "on_hit", "op": "queue_enemy_discard", "amount": 1}]
 
 	c = _make_card(
 		&"zero_state_collapse", "Zero-State Collapse", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.ATTACK,
-		3, 5, 3, 1, "Sync [Null]: Costs 1 less Charge.\nOn-Hit: Scrap top 2 cards of enemy Deck."
+		3, 5, 2, 1, "Sync [Null]: Costs 1 less Charge.\nOn-Hit: Scrap top card of enemy Deck."
 	)
 	c.sync_style = DuelTypes.Style.NULL_STYLE
 	c.sync_cost_reduction = 1
-	c.ops = [{"when": "on_hit", "op": "mill_enemy_deck", "amount": 2}]
+	c.ops = [{"when": "on_hit", "op": "mill_enemy_deck", "amount": 1}]
 
 
 static func _register_expansion_cards() -> void:
@@ -858,7 +861,7 @@ static func _register_expansion_cards() -> void:
 	# CHEM (+6 -> 18 total)
 	c = _make_card(
 		&"venom_flask", "Venom Flask", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
-		0, 3, 2, 1, "On-Hit: 1 bonus Chem dmg."
+		0, 2, 2, 1, "On-Hit: 1 bonus Chem dmg."
 	)
 	c.ops = [{"when": "on_hit", "op": "bonus_damage", "amount": 1}]
 
@@ -998,6 +1001,222 @@ static func _register_expansion_cards() -> void:
 	)
 
 
+static func _register_forge_cards() -> void:
+	var c: CardDef
+
+	c = _make_card(
+		&"slag_plating", "Slag Plating", DuelTypes.Style.FORGE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 2, 3, "Gain Shield 2. Salvage 5: Gain Shield 1 more."
+	)
+	c.grants_action = true
+	c.ops = [
+		{"when": "on_play", "op": "shield", "amount": 2},
+		{"when": "on_play", "op": "shield", "amount": 1, "min_scrap": 5},
+	]
+
+	c = _make_card(
+		&"bellows_vent", "Bellows Vent", DuelTypes.Style.FORGE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 2, 3, "Next Attack +1 Power. Salvage 4: Reforge 1 card from Scrap."
+	)
+	c.grants_action = true
+	c.ops = [
+		{"when": "on_play", "op": "buff_next_attack", "amount": 1},
+		{"when": "on_play", "op": "reforge_from_scrap", "min_scrap": 4},
+	]
+
+	c = _make_card(
+		&"ember_rivet", "Ember Rivet", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
+		0, 2, 2, 3, "Salvage 5: +1 Power."
+	)
+	c.grants_action = true
+	c.salvage_threshold = 5
+	c.salvage_bonus_power = 1
+
+	c = _make_card(
+		&"furnace_mend", "Furnace Mend", DuelTypes.Style.FORGE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 2, 2, "Gain Shield 2. Reforge 1 card from Scrap. Overclock: +1 Shield."
+	)
+	c.grants_action = true
+	c.overclock_shield_on_play = 1
+	c.ops = [
+		{"when": "on_play", "op": "shield", "amount": 2, "add_overclock_shield": true},
+		{"when": "on_play", "op": "reforge_from_scrap"},
+	]
+
+	c = _make_card(
+		&"scrap_shrapnel", "Scrap Shrapnel", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
+		0, 3, 2, 2, "Salvage 6: +1 Power."
+	)
+	c.salvage_threshold = 6
+	c.salvage_bonus_power = 1
+
+	c = _make_card(
+		&"quench_brace", "Quench Brace", DuelTypes.Style.FORGE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 3, 2, "Gain Shield 2. Counter: +1 Guard and next Attack +1 Power."
+	)
+	c.grants_action = true
+	c.chamber_counter_extra_guard = 1
+	c.chamber_counter_next_atk_bonus = 1
+	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
+
+	c = _make_card(
+		&"temper_strike", "Temper Strike", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
+		1, 4, 2, 2, "On-Hit: Reforge 1 card from Scrap."
+	)
+	c.ops = [{"when": "on_hit", "op": "reforge_from_scrap"}]
+
+	c = _make_card(
+		&"cinder_cleave", "Cinder Cleave", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
+		1, 3, 2, 1, "Salvage 5: +1 Power."
+	)
+	c.grants_action = true
+	c.salvage_threshold = 5
+	c.salvage_bonus_power = 1
+
+	c = _make_card(
+		&"crucible_slam", "Crucible Slam", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
+		2, 5, 3, 1, "Salvage 6: +2 Power. Overclock: +1 Power."
+	)
+	c.salvage_threshold = 6
+	c.salvage_bonus_power = 2
+	c.overclock_power_per_stack = 1
+
+	c = _make_card(
+		&"molten_aegis", "Molten Aegis", DuelTypes.Style.FORGE, DuelTypes.CardType.TECHNIQUE,
+		1, 0, 3, 1, "Gain Shield 3. Salvage 6: Next Attack +2 Power."
+	)
+	c.grants_action = true
+	c.ops = [
+		{"when": "on_play", "op": "shield", "amount": 3},
+		{"when": "on_play", "op": "buff_next_attack", "amount": 2, "min_scrap": 6},
+	]
+
+	c = _make_card(
+		&"slag_hammer", "Slag Hammer", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
+		2, 5, 2, 1, "On-Hit: Gain Shield 1. Overclock: +2 Power."
+	)
+	c.overclock_power_per_stack = 2
+	c.ops = [{"when": "on_hit", "op": "shield", "amount": 1}]
+
+	c = _make_card(
+		&"foundry_colossus", "Foundry Colossus", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
+		3, 7, 3, 1, "Sync [Brawl]: +1 Power. Salvage 8: +2 Power."
+	)
+	c.sync_style = DuelTypes.Style.BRAWL
+	c.sync_bonus_power = 1
+	c.salvage_threshold = 8
+	c.salvage_bonus_power = 2
+
+
+static func _register_pulse_cards() -> void:
+	var c: CardDef
+
+	c = _make_card(
+		&"tempo_spark", "Tempo Spark", DuelTypes.Style.PULSE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 2, 3, "Gain 1 Pulse Charge. Momentum 1: Next Attack +1 Power."
+	)
+	c.grants_action = true
+	c.ops = [
+		{"when": "on_play", "op": "gain_charge", "amount": 1, "style": DuelTypes.Style.PULSE},
+		{"when": "on_play", "op": "buff_next_attack", "amount": 1, "min_momentum": 1},
+	]
+
+	c = _make_card(
+		&"chrono_step", "Chrono Step", DuelTypes.Style.PULSE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 2, 3, "Gain Shield 1. Momentum 2: Draw 1."
+	)
+	c.grants_action = true
+	c.ops = [
+		{"when": "on_play", "op": "shield", "amount": 1},
+		{"when": "on_play", "op": "draw", "amount": 1, "min_momentum": 2},
+	]
+
+	c = _make_card(
+		&"tick_jab", "Tick Jab", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,
+		0, 2, 2, 3, "Momentum 1: +1 Power."
+	)
+	c.grants_action = true
+	c.momentum_threshold = 1
+	c.momentum_bonus_power = 1
+
+	c = _make_card(
+		&"split_second", "Split Second", DuelTypes.Style.PULSE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 2, 2, "Next Attack +1 Power. Momentum 1: +1 more."
+	)
+	c.grants_action = true
+	c.ops = [
+		{"when": "on_play", "op": "buff_next_attack", "amount": 1},
+		{"when": "on_play", "op": "buff_next_attack", "amount": 1, "min_momentum": 1},
+	]
+
+	c = _make_card(
+		&"phase_dart", "Phase Dart", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,
+		0, 3, 2, 2, "On-Hit: Gain 1 Pulse Charge."
+	)
+	c.grants_action = true
+	c.ops = [{"when": "on_hit", "op": "gain_charge", "amount": 1, "style": DuelTypes.Style.PULSE}]
+
+	c = _make_card(
+		&"rewind_ward", "Rewind Ward", DuelTypes.Style.PULSE, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 3, 2, "Gain Shield 2. Counter: Draw 1."
+	)
+	c.grants_action = true
+	c.chamber_counter_draw = 1
+	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
+
+	c = _make_card(
+		&"cadence_slash", "Cadence Slash", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,
+		1, 3, 2, 2, "Momentum 1: +1 Power."
+	)
+	c.grants_action = true
+	c.momentum_threshold = 1
+	c.momentum_bonus_power = 1
+
+	c = _make_card(
+		&"rush_flurry", "Rush Flurry", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,
+		1, 4, 2, 1, "Momentum 2: +1 Power."
+	)
+	c.grants_action = true
+	c.momentum_threshold = 2
+	c.momentum_bonus_power = 1
+
+	c = _make_card(
+		&"overclock_surge", "Overclock Surge", DuelTypes.Style.PULSE, DuelTypes.CardType.TECHNIQUE,
+		1, 0, 2, 1, "Draw 1. Next Attack +2 Power. Overclock: +1 more."
+	)
+	c.grants_action = true
+	c.overclock_buff_per_stack = 1
+	c.ops = [
+		{"when": "on_play", "op": "draw", "amount": 1},
+		{"when": "on_play", "op": "buff_next_attack", "amount": 2, "add_overclock_buff": true},
+	]
+
+	c = _make_card(
+		&"pendulum_strike", "Pendulum Strike", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,
+		1, 4, 3, 1, "Momentum 1: +1 Power. Overclock: +1 Power."
+	)
+	c.momentum_threshold = 1
+	c.momentum_bonus_power = 1
+	c.overclock_power_per_stack = 1
+
+	c = _make_card(
+		&"paradox_lunge", "Paradox Lunge", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,
+		2, 5, 2, 1, "Sync [Shadow]: Chain. Momentum 2: +2 Power."
+	)
+	c.sync_style = DuelTypes.Style.SHADOW
+	c.sync_grants_action = true
+	c.momentum_threshold = 2
+	c.momentum_bonus_power = 2
+
+	c = _make_card(
+		&"time_fracture", "Time Fracture", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,
+		2, 6, 3, 1, "Momentum 2: +2 Power. On-Hit: Draw 1."
+	)
+	c.momentum_threshold = 2
+	c.momentum_bonus_power = 2
+	c.ops = [{"when": "on_hit", "op": "draw", "amount": 1}]
+
+
 static func _register_tokens() -> void:
 	var coin := _make_card(
 		&"surge_cell", "Surge Cell", DuelTypes.Style.COMMON, DuelTypes.CardType.TECHNIQUE,
@@ -1021,7 +1240,11 @@ static func _register_heroes() -> void:
 	sera.signature_cost = 2
 	sera.signature_power = 3
 	sera.signature_grants_action = false
-	sera.signature_text = "Cost 2 (1/turn): 3 Power Attack (4 Power if you played another Attack this turn)."
+	sera.signature_text = "Cost 2: 3 Power Attack (4 Power if you played another Attack this turn)."
+	sera.archetype = "Midrange Bruiser"
+	sera.difficulty = "Beginner-Friendly"
+	sera.lore = "Former chief bailiff of the Ironworks Foundry, Sera forged her twin hydraulic gauntlets out of confiscated hex-cores after the Syndicate bought out the city council. She patrols the lower bridges alone, settling debts with bone-rattling precision and an unbreakable guard."
+	sera.playstyle = "Chain a cheap opener into Piston Jab for a reliable 4-Power follow-up, then stack Overclock and Chamber payoffs to overwhelm rivals in Cycle 2. Excels at steady pressure, sturdy Shields, and punishing sloppy blocks."
 	sera.starter_card_ids = [
 		&"grudge_crusher",
 		&"haymaker",
@@ -1052,7 +1275,11 @@ static func _register_heroes() -> void:
 	kade.signature_power = 1
 	kade.signature_grants_action = true
 	kade.signature_flicker_peek = false
-	kade.signature_text = "⚡ Chain · Cost 1 (1/turn): 1 Power Attack. On-Hit: Next Attack +1 Power."
+	kade.signature_text = "⚡ Chain · Cost 1: 1 Power Attack. On-Hit: Next Attack +1 Power."
+	kade.archetype = "Tempo Assassin"
+	kade.difficulty = "Fast & Technical"
+	kade.lore = "Raised in the rain-soaked cable alleys beneath the Spire, Kade learned to string razor-thin monowire across alleyways before he could read a ledger. Working as a ghost-blade for hire, he slips past heavy armor with toxic cuts and vanishes before the counter-swing lands."
+	kade.playstyle = "Open with Flicker Cut (⚡ Chain) to force a block or buff your next strike, then string together 0-cost Chain attacks, Chem buffs, and Shadow Counters. Rewards tight Action sequencing and punishing opponents who tap out."
 	kade.starter_card_ids = [
 		&"monowire_slash",
 		&"nerve_strike",
@@ -1082,7 +1309,11 @@ static func _register_heroes() -> void:
 	lyra.signature_cost = 1
 	lyra.signature_power = 1
 	lyra.signature_grants_action = false
-	lyra.signature_text = "Cost 1 (1/turn): 1 Power Attack (+1 Power if you Channeled this turn, max 2 Power)."
+	lyra.signature_text = "Cost 1: 1 Power Attack (+1 Power if you Channeled this turn, max 2 Power)."
+	lyra.archetype = "Combo Alchemist"
+	lyra.difficulty = "Setup & Scaling"
+	lyra.lore = "Expelled from the High Conservatory for weaponizing volatile aether-distillates, Lyra turned an abandoned condenser tower into her private lab. Every vial she cracks feeds her Spell-Weave coils, turning quiet setup turns into blinding arcane barrages."
+	lyra.playstyle = "Weave Techniques and high-Charge Channels to activate Spell-Weave and supercharge your Hex/Chem payoffs. Chip consistently with Arcane Volley while stacking Overclocked bombs like Singularity Cannon for lethal Cycle 2 bursts."
 	lyra.starter_card_ids = [
 		&"spark_bolt",
 		&"volatile_flask",
@@ -1112,7 +1343,11 @@ static func _register_heroes() -> void:
 	vane.signature_cost = 2
 	vane.signature_power = 3
 	vane.signature_grants_action = false
-	vane.signature_text = "Cost 2 (1/turn): 3 Power Attack (Revenge: 4 Power if you took HP damage last turn)."
+	vane.signature_text = "Cost 2: 3 Power Attack (Revenge: 4 Power if you took HP damage last turn)."
+	vane.archetype = "Revenge Brawler"
+	vane.difficulty = "High-Risk Aggro"
+	vane.lore = "Undefeated champion of the Ashpit underground rings, Vane refuses to wear hex-plating—believing a scar is the best fuel for a knockout. When rivals draw first blood, he grins, bites down, and swings back twice as hard."
+	vane.playstyle = "Treat your HP as a weapon: intentionally let small hits through to ignite Revenge, unlocking 4-Power Grudge Hooks and devastating Brawl haymakers. Pairs brutal raw Power with sneaky Shadow disruption."
 	vane.starter_card_ids = [
 		&"sucker_punch",
 		&"bloodied_knuckles",
@@ -1142,7 +1377,11 @@ static func _register_heroes() -> void:
 	vex.signature_cost = 2
 	vex.signature_power = 2
 	vex.signature_grants_action = false
-	vex.signature_text = "Cost 2 (1/turn): 2 Power Attack. On-Hit: Permanently +1 Power this match (max +2)."
+	vex.signature_text = "Cost 2: 2 Power Attack. On-Hit: Permanently +1 Power this match (max +2)."
+	vex.archetype = "Lockdown Control"
+	vex.difficulty = "Disruption & Scaling"
+	vex.lore = "Once the Syndicate's lead signal-warden, Vex survived a catastrophic dead-zone collapse that burned static into his nervous system. Now he hunts rogue channelers with Faraday pylons and EMP fields, silencing combos before they can spark."
+	vex.playstyle = "Land early Static Verdict hits to permanently ramp your Signature up to 4 Power, while taxing rival cards, flushing Chambers, and draining Shields with Null disruption. Dominates long games and punishes greedy combo decks."
 	vex.starter_card_ids = [
 		&"faraday_wall",
 		&"signal_jam",
@@ -1158,6 +1397,74 @@ static func _register_heroes() -> void:
 		&"prism_lash",
 	]
 	_heroes[vex.id] = vex
+
+	var orin := HeroDef.new()
+	orin.id = &"orin"
+	orin.display_name = "Orin"
+	orin.subtitle = "The Scrapsmith"
+	orin.primary_style = DuelTypes.Style.FORGE
+	orin.secondary_style = DuelTypes.Style.BRAWL
+	orin.accent_color = Color("#eab308")
+	orin.portrait_path = "res://assets/art/heroes/orin.png"
+	orin.signature_id = &"anvil_breaker"
+	orin.signature_name = "Anvil Breaker"
+	orin.signature_cost = 2
+	orin.signature_power = 3
+	orin.signature_grants_action = false
+	orin.signature_text = "Cost 2: 3 Power Attack (Salvage 7: 4 Power)."
+	orin.archetype = "Scrapyard Engine"
+	orin.difficulty = "Attrition & Value"
+	orin.lore = "Master smith of the Undercity Furnace, Orin salvages shattered hex-plating and spent shells straight off the duel floor. Nothing stays broken in his workshop—every card he burns to block comes back hotter, heavier, and Overclocked."
+	orin.playstyle = "Block aggressively early to fill your Scrap pile and unlock Salvage thresholds, then Reforge your best threats back into your Deck with +1 Overclock. Once Salvage 6 comes online, Anvil Breaker and Brawl haymakers crush rivals in Cycle 2."
+	orin.starter_card_ids = [
+		&"slag_plating",
+		&"bellows_vent",
+		&"ember_rivet",
+		&"furnace_mend",
+		&"temper_strike",
+		&"cinder_cleave",
+		&"crucible_slam",
+		&"slag_hammer",
+		&"foundry_colossus",
+		&"iron_stance",
+		&"grudge_crusher",
+		&"haymaker",
+	]
+	_heroes[orin.id] = orin
+
+	var nyx := HeroDef.new()
+	nyx.id = &"nyx"
+	nyx.display_name = "Nyx"
+	nyx.subtitle = "Clockwork Broker"
+	nyx.primary_style = DuelTypes.Style.PULSE
+	nyx.secondary_style = DuelTypes.Style.SHADOW
+	nyx.accent_color = Color("#ec4899")
+	nyx.portrait_path = "res://assets/art/heroes/nyx.png"
+	nyx.signature_id = &"chrono_snap"
+	nyx.signature_name = "Chrono Snap"
+	nyx.signature_cost = 1
+	nyx.signature_power = 1
+	nyx.signature_grants_action = true
+	nyx.signature_text = "⚡ Chain · Cost 1: 1 Power Attack (Momentum 1: 2 Power)."
+	nyx.archetype = "Storm Combo"
+	nyx.difficulty = "Combo & Sequencing"
+	nyx.lore = "A velvet-tongued chronomancer who deals in stolen seconds across the Spire's black markets, Nyx bends turn cadence to her will. She spends quiet turns stacking her deck's bottom layer, then cashes in a flurry of chained strikes before rivals can react."
+	nyx.playstyle = "Link 0-cost Chain openers and Pulse cantrips to ignite Momentum bonuses, then finish with Chrono Snap and high-impact Momentum payoffs. Rewards careful deck-stacking and explosive multi-card turns."
+	nyx.starter_card_ids = [
+		&"tempo_spark",
+		&"chrono_step",
+		&"tick_jab",
+		&"split_second",
+		&"phase_dart",
+		&"cadence_slash",
+		&"rush_flurry",
+		&"pendulum_strike",
+		&"time_fracture",
+		&"monowire_slash",
+		&"quickdraw_lunge",
+		&"wire_snare",
+	]
+	_heroes[nyx.id] = nyx
 
 	for hkey: Variant in _heroes.keys():
 		var hd: HeroDef = _heroes[hkey] as HeroDef

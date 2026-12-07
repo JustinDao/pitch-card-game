@@ -31,6 +31,8 @@ var ed_count_lbl: Label
 var ed_save_btn: Button
 var ed_save_battle_btn: Button
 var ed_status_lbl: Label
+var _keyword_tip_host: Control
+var _keyword_tip_source: Control = null
 var ed_filter_row: HBoxContainer
 var ed_search_input: LineEdit
 var ed_search_clear_btn: Button
@@ -45,10 +47,18 @@ var ed_decklist_box: VBoxContainer
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_ui()
+
+	_keyword_tip_host = Control.new()
+	_keyword_tip_host.visible = false
+	_keyword_tip_host.z_index = 120
+	_keyword_tip_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_keyword_tip_host)
+
 	open_hub()
 
 
 func open_hub() -> void:
+	_hide_keyword_tip()
 	hub_view.visible = true
 	editor_view.visible = false
 	_refresh_hub()
@@ -283,7 +293,7 @@ func _refresh_hub() -> void:
 		sig_rtl.fit_content = true
 		sig_rtl.scroll_active = false
 		sig_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sig_rtl.add_theme_font_size_override("normal_font_size", 13)
+		sig_rtl.add_theme_font_size_override("normal_font_size", 15)
 		sig_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_MUTED)
 		sig_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sig_rtl.text = DuelIcon.format_syndicate_bbcode(
@@ -300,13 +310,13 @@ func _refresh_hub() -> void:
 		var preset_btn := Button.new()
 		preset_btn.text = "From Preset"
 		preset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		preset_btn.add_theme_font_size_override("font_size", 14)
+		preset_btn.add_theme_font_size_override("font_size", 16)
 		preset_btn.pressed.connect(func() -> void: open_editor_new(hid, true))
 		btns.add_child(preset_btn)
 
 		var blank_btn := Button.new()
 		blank_btn.text = "Blank"
-		blank_btn.add_theme_font_size_override("font_size", 14)
+		blank_btn.add_theme_font_size_override("font_size", 16)
 		blank_btn.pressed.connect(func() -> void: open_editor_new(hid, false))
 		btns.add_child(blank_btn)
 
@@ -347,7 +357,7 @@ func _make_hub_deck_row(d: Dictionary) -> PanelContainer:
 	var nm := Label.new()
 	nm.text = String(d.get("name", "Deck"))
 	nm.clip_text = true
-	nm.add_theme_font_size_override("font_size", 14)
+	nm.add_theme_font_size_override("font_size", 16)
 	nm.add_theme_color_override("font_color", h.accent_color.lightened(0.28) if h != null else DuelTheme.TEXT_PRIMARY)
 	vb.add_child(nm)
 
@@ -358,13 +368,13 @@ func _make_hub_deck_row(d: Dictionary) -> PanelContainer:
 		DuelTypes.DECK_SIZE,
 		"PRESET" if is_preset else "CUSTOM"
 	]
-	meta.add_theme_font_size_override("font_size", 13)
+	meta.add_theme_font_size_override("font_size", 15)
 	meta.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	vb.add_child(meta)
 
 	var edit_btn := Button.new()
 	edit_btn.text = "Clone" if is_preset else "Edit"
-	edit_btn.add_theme_font_size_override("font_size", 13)
+	edit_btn.add_theme_font_size_override("font_size", 15)
 	edit_btn.pressed.connect(func() -> void: open_editor_for_deck(did))
 	hb.add_child(edit_btn)
 
@@ -372,7 +382,7 @@ func _make_hub_deck_row(d: Dictionary) -> PanelContainer:
 		var del_btn := Button.new()
 		del_btn.text = "✕"
 		del_btn.tooltip_text = "Delete custom deck"
-		del_btn.add_theme_font_size_override("font_size", 13)
+		del_btn.add_theme_font_size_override("font_size", 15)
 		del_btn.pressed.connect(func() -> void:
 			DeckStore.delete_custom_deck(did)
 			_refresh_hub()
@@ -468,7 +478,7 @@ func _build_editor_view(parent: Control) -> void:
 	ed_search_input.tooltip_text = "Scryfall-style search:\n• Numeric: pwr:>2  cost:<=1  grd:3  ch:>=2\n• Type/Style: t:atk  t:tech  s:hex  s:null  s:common\n• Keywords: is:chain  is:overclock  is:sync  is:chamber  is:counter  is:revenge\n• Text: o:shield  o:\"draw 2\"  • Negate with - (e.g. -t:tech)"
 	ed_search_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ed_search_input.custom_minimum_size = Vector2(210, 32)
-	ed_search_input.add_theme_font_size_override("font_size", 13)
+	ed_search_input.add_theme_font_size_override("font_size", 15)
 	ed_search_input.text_changed.connect(func(new_q: String) -> void:
 		filter_query = new_q
 		if ed_search_clear_btn != null:
@@ -544,7 +554,7 @@ func _build_editor_view(parent: Control) -> void:
 	ed_sig_name_lbl.text = "SIGNATURE"
 	ed_sig_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ed_sig_name_lbl.clip_text = true
-	ed_sig_name_lbl.add_theme_font_size_override("font_size", 13)
+	ed_sig_name_lbl.add_theme_font_size_override("font_size", 15)
 	ed_sig_name_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	sig_hdr.add_child(ed_sig_name_lbl)
 
@@ -553,14 +563,14 @@ func _build_editor_view(parent: Control) -> void:
 	ed_sig_desc_rtl.fit_content = true
 	ed_sig_desc_rtl.scroll_active = false
 	ed_sig_desc_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ed_sig_desc_rtl.add_theme_font_size_override("normal_font_size", 13)
+	ed_sig_desc_rtl.add_theme_font_size_override("normal_font_size", 15)
 	ed_sig_desc_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
 	ed_sig_desc_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sig_v.add_child(ed_sig_desc_rtl)
 
 	ed_curve_lbl = Label.new()
 	ed_curve_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ed_curve_lbl.add_theme_font_size_override("font_size", 13)
+	ed_curve_lbl.add_theme_font_size_override("font_size", 15)
 	ed_curve_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	side_v.add_child(ed_curve_lbl)
 
@@ -578,7 +588,7 @@ func _build_editor_view(parent: Control) -> void:
 
 	ed_status_lbl = Label.new()
 	ed_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ed_status_lbl.add_theme_font_size_override("font_size", 13)
+	ed_status_lbl.add_theme_font_size_override("font_size", 15)
 	ed_status_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	side_v.add_child(ed_status_lbl)
 
@@ -621,7 +631,7 @@ func _rebuild_filter_bar(h: HeroDef) -> void:
 		var val: int = int(opt["val"])
 		var b := Button.new()
 		b.text = String(opt["label"])
-		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_font_size_override("font_size", 15)
 		var is_act: bool = (filter_style == val)
 		b.add_theme_stylebox_override("normal", DuelTheme.make_pill_box(Color("#2a2210"), DuelTheme.ACCENT_GOLD, 2, 7, 10, 5) if is_act else pill_idle)
 		b.add_theme_stylebox_override("hover", DuelTheme.make_pill_box(Color("#352b14"), DuelTheme.ACCENT_GOLD, 2, 7, 10, 5) if is_act else pill_hover)
@@ -640,7 +650,7 @@ func _rebuild_filter_bar(h: HeroDef) -> void:
 		var pv: int = int(p_opt[1])
 		var pb := Button.new()
 		pb.text = String(p_opt[0])
-		pb.add_theme_font_size_override("font_size", 13)
+		pb.add_theme_font_size_override("font_size", 15)
 		var is_pact: bool = (filter_pitch == pv)
 		pb.add_theme_stylebox_override("normal", DuelTheme.make_pill_box(Color("#123447"), Color("#22d3ee"), 2, 7, 10, 5) if is_pact else pill_idle)
 		pb.add_theme_stylebox_override("hover", DuelTheme.make_pill_box(Color("#18455e"), Color("#22d3ee"), 2, 7, 10, 5) if is_pact else pill_hover)
@@ -664,7 +674,7 @@ func _rebuild_filter_bar(h: HeroDef) -> void:
 		var tcol: Color = t_opt[2] as Color
 		var tb := Button.new()
 		tb.text = String(t_opt[0])
-		tb.add_theme_font_size_override("font_size", 13)
+		tb.add_theme_font_size_override("font_size", 15)
 		var is_tact: bool = (filter_type == tv)
 		tb.add_theme_stylebox_override("normal", DuelTheme.make_pill_box(tcol.darkened(0.72), tcol, 2, 7, 10, 5) if is_tact else pill_idle)
 		tb.add_theme_stylebox_override("hover", DuelTheme.make_pill_box(tcol.darkened(0.62), tcol, 2, 7, 10, 5) if is_tact else pill_hover)
@@ -711,6 +721,8 @@ func _rebuild_pool_and_decklist() -> void:
 		var cw := CardWidget.new()
 		cw.setup(inst, cdef.cost, false, false, false, false, false, false, 1.0, true)
 		cw.primary_clicked.connect(func(_u: int) -> void: _adjust_card(cid, 1))
+		cw.card_hovered.connect(func(w: CardWidget) -> void: _show_keyword_tip(cdef, w))
+		cw.card_unhovered.connect(func(w: CardWidget) -> void: _hide_keyword_tip(w))
 		cell.add_child(cw)
 
 		var ctrl_row := HBoxContainer.new()
@@ -727,7 +739,7 @@ func _rebuild_pool_and_decklist() -> void:
 
 		var cnt_l := Label.new()
 		cnt_l.text = "%d / %d" % [cur_cnt, DuelTypes.COPY_LIMIT]
-		cnt_l.add_theme_font_size_override("font_size", 13)
+		cnt_l.add_theme_font_size_override("font_size", 15)
 		cnt_l.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE if cur_cnt > 0 else DuelTheme.TEXT_MUTED)
 		ctrl_row.add_child(cnt_l)
 
@@ -775,11 +787,15 @@ func _rebuild_pool_and_decklist() -> void:
 		var cnt3: int = int(editing_counts[cid3])
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
+		row.mouse_filter = Control.MOUSE_FILTER_PASS
+		var cd_hover: CardDef = cd
+		row.mouse_entered.connect(func() -> void: _show_keyword_tip(cd_hover, row))
+		row.mouse_exited.connect(func() -> void: _hide_keyword_tip(row))
 		ed_decklist_box.add_child(row)
 
 		var c_tag := Label.new()
 		c_tag.text = "[%d]" % cd.cost
-		c_tag.add_theme_font_size_override("font_size", 13)
+		c_tag.add_theme_font_size_override("font_size", 15)
 		c_tag.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 		row.add_child(c_tag)
 
@@ -787,27 +803,27 @@ func _rebuild_pool_and_decklist() -> void:
 		n_lbl.text = "%dx %s" % [cnt3, cd.display_name]
 		n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		n_lbl.clip_text = true
-		n_lbl.add_theme_font_size_override("font_size", 13)
+		n_lbl.add_theme_font_size_override("font_size", 15)
 		n_lbl.add_theme_color_override("font_color", DuelTypes.style_color(cd.style).lightened(0.30))
 		row.add_child(n_lbl)
 
 		var p_tag := Label.new()
 		p_tag.text = "+%d" % cd.charge
-		p_tag.add_theme_font_size_override("font_size", 13)
+		p_tag.add_theme_font_size_override("font_size", 15)
 		p_tag.add_theme_color_override("font_color", Color("#22d3ee") if cd.charge >= 3 else (Color("#facc15") if cd.charge == 2 else Color("#fb923c")))
 		row.add_child(p_tag)
 
 		var rm_b := Button.new()
 		rm_b.text = "−"
 		rm_b.custom_minimum_size = Vector2(24, 22)
-		rm_b.add_theme_font_size_override("font_size", 13)
+		rm_b.add_theme_font_size_override("font_size", 15)
 		rm_b.pressed.connect(func() -> void: _adjust_card(cid3, -1))
 		row.add_child(rm_b)
 
 		var ad_b := Button.new()
 		ad_b.text = "+"
 		ad_b.custom_minimum_size = Vector2(24, 22)
-		ad_b.add_theme_font_size_override("font_size", 13)
+		ad_b.add_theme_font_size_override("font_size", 15)
 		ad_b.disabled = cnt3 >= DuelTypes.COPY_LIMIT or total >= DuelTypes.DECK_SIZE
 		ad_b.pressed.connect(func() -> void: _adjust_card(cid3, 1))
 		row.add_child(ad_b)
@@ -1033,3 +1049,39 @@ static func _eval_numeric_cmp(actual: int, op: String, val_str: String) -> bool:
 		"<": return actual < target
 		"<=": return actual <= target
 		_: return false
+
+
+func _show_keyword_tip(cdef: CardDef, anchor: Control) -> void:
+	if _keyword_tip_host == null or cdef == null or anchor == null:
+		return
+	for ch: Node in _keyword_tip_host.get_children():
+		_keyword_tip_host.remove_child(ch)
+		ch.queue_free()
+	var rem_p: PanelContainer = DuelIcon.build_keyword_reminder_panel(cdef)
+	if rem_p == null:
+		_hide_keyword_tip()
+		return
+	_keyword_tip_host.add_child(rem_p)
+	var min_sz: Vector2 = rem_p.get_combined_minimum_size()
+	var tip_sz := Vector2(maxf(248.0, min_sz.x), maxf(64.0, min_sz.y))
+	rem_p.size = tip_sz
+	_keyword_tip_host.size = tip_sz
+
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var a_rect: Rect2 = anchor.get_global_rect()
+	var tx: float = a_rect.end.x + 12.0
+	if tx + tip_sz.x > vp_sz.x - 10.0:
+		tx = a_rect.position.x - tip_sz.x - 12.0
+	tx = clampf(tx, 8.0, maxf(8.0, vp_sz.x - tip_sz.x - 8.0))
+	var ty: float = clampf(a_rect.position.y, 10.0, maxf(10.0, vp_sz.y - tip_sz.y - 12.0))
+	_keyword_tip_host.position = Vector2(roundf(tx), roundf(ty))
+	_keyword_tip_source = anchor
+	_keyword_tip_host.visible = true
+
+
+func _hide_keyword_tip(source: Control = null) -> void:
+	if source != null and _keyword_tip_source != null and source != _keyword_tip_source:
+		return
+	_keyword_tip_source = null
+	if _keyword_tip_host != null:
+		_keyword_tip_host.visible = false

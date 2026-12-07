@@ -306,6 +306,7 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 
 	if card.def.card_type == DuelTypes.CardType.TECHNIQUE:
 		p.techniques_played_this_turn += 1
+		p.cards_played_this_turn += 1
 		_log("%s played %s%s (Cost %d)." % [
 			p.hero.display_name,
 			card.get_title_with_overclock(),
@@ -350,6 +351,12 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 		atk_power += card.def.bonus_power_if_technique_played
 	if card.def.bonus_power_if_damaged_last_turn > 0 and p.took_hp_damage_since_last_turn:
 		atk_power += card.def.bonus_power_if_damaged_last_turn
+	if card.def.salvage_bonus_power > 0 and p.scrap.size() >= card.def.salvage_threshold:
+		atk_power += card.def.salvage_bonus_power
+	if card.def.momentum_bonus_power > 0 and p.cards_played_this_turn >= card.def.momentum_threshold:
+		atk_power += card.def.momentum_bonus_power
+	if card.def.bonus_power_if_enemy_wall > 0 and (opp.shield > 0 or opp.scrap.size() >= 5):
+		atk_power += card.def.bonus_power_if_enemy_wall
 	if from_chamber and card.def.chambered_bonus_power > 0:
 		if card.def.chambered_low_hp_threshold <= 0 or opp.hp <= card.def.chambered_low_hp_threshold:
 			atk_power += card.def.chambered_bonus_power
@@ -366,6 +373,7 @@ func play_card(player_idx: int, card_uid: int) -> bool:
 		])
 
 	p.attacks_played_this_turn += 1
+	p.cards_played_this_turn += 1
 	var ignore_shield: bool = sync_active and card.def.sync_unpreventable
 
 	combat_ctx = {
@@ -427,12 +435,19 @@ func activate_signature(player_idx: int) -> bool:
 				atk_power += 1
 		&"static_verdict":
 			atk_power += p.signature_bonus_power
+		&"anvil_breaker":
+			if p.scrap.size() >= 7:
+				atk_power += 1
+		&"chrono_snap":
+			if p.cards_played_this_turn >= 1:
+				atk_power += 1
 	if p.next_attack_bonus_power > 0:
 		atk_power += p.next_attack_bonus_power
 		p.next_attack_bonus_power = 0
 
 	var sig_ignores_shield: bool = false
 	p.attacks_played_this_turn += 1
+	p.cards_played_this_turn += 1
 	combat_ctx = {
 		"attacker_idx": player_idx,
 		"defender_idx": 1 - player_idx,
@@ -942,6 +957,7 @@ func _finish_turn_and_advance() -> void:
 	next_p.signature_used_this_turn = false
 	next_p.attacks_played_this_turn = 0
 	next_p.techniques_played_this_turn = 0
+	next_p.cards_played_this_turn = 0
 	next_p.cards_channeled_this_turn = 0
 	next_p.next_attack_bonus_power = next_p.pending_next_attack_bonus_power
 	next_p.pending_next_attack_bonus_power = 0
@@ -1008,8 +1024,58 @@ func _resolve_ops(card: CardInstance, owner_idx: int, timing: String) -> void:
 	for op_dict: Dictionary in card.def.ops:
 		if String(op_dict.get("when", "")) != timing:
 			continue
+		var min_scrap: int = int(op_dict.get("min_scrap", 0))
+		if min_scrap > 0 and owner_p.scrap.size() < min_scrap:
+			continue
+		var min_mom: int = int(op_dict.get("min_momentum", 0))
+		if min_mom > 0:
+			# During on_play of a Technique, cards_played_this_turn was incremented after _resolve_ops;
+			# during on_hit of an Attack, cards_played_this_turn already includes this Attack (+1).
+			var eff_mom: int = owner_p.cards_played_this_turn - (1 if timing == "on_hit" else 0)
+			if eff_mom < min_mom:
+				continue
 		var op_name: String = String(op_dict.get("op", ""))
 		match op_name:
+			"exile_enemy_scrap":
+				var ex_max: int = int(op_dict.get("amount", 3))
+				var ex_cnt: int = 0
+				while ex_cnt < ex_max and not enemy_p.scrap.is_empty():
+					var ec: CardInstance = enemy_p.scrap.pop_back()
+					ec.zone = DuelTypes.Zone.EXILED
+					enemy_p.exiled.append(ec)
+					ex_cnt += 1
+				var sh_tot: int = int(op_dict.get("base_shield", 0))
+				if ex_cnt >= 2:
+					sh_tot += int(op_dict.get("bonus_shield", 0))
+				if sh_tot > 0:
+					owner_p.shield += sh_tot
+				_log("%s purged %d card(s) from %s's Scrap (Shield +%d)." % [
+					card.def.display_name, ex_cnt, enemy_p.hero.display_name, sh_tot
+				])
+			"reforge_from_scrap":
+				var best_idx: int = -1
+				var best_score: int = -999
+				for s_i: int in range(owner_p.scrap.size()):
+					var sc: CardInstance = owner_p.scrap[s_i]
+					if sc.def.is_ephemeral:
+						continue
+					var sc_val: int = sc.def.cost * 10 + sc.def.power * 3
+					if sc.def.has_overclock() and sc.overclock_stacks < DuelTypes.MAX_OVERCLOCK_STACKS:
+						sc_val += 25
+					if sc_val >= best_score:
+						best_score = sc_val
+						best_idx = s_i
+				if best_idx >= 0:
+					var rc: CardInstance = owner_p.scrap[best_idx]
+					owner_p.scrap.remove_at(best_idx)
+					if rc.overclock_stacks < DuelTypes.MAX_OVERCLOCK_STACKS:
+						rc.overclock_stacks += 1
+					rc.zone = DuelTypes.Zone.DECK
+					owner_p.deck.append(rc)
+					owner_p.known_bottom_uids.append(rc.uid)
+					_log("Reforged %s from Scrap to bottom of Deck (Overclock +%d)!" % [
+						rc.def.display_name, rc.overclock_stacks
+					])
 			"shield":
 				if bool(op_dict.get("require_sync", false)):
 					var need_s: DuelTypes.Style = card.def.sync_style

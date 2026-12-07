@@ -204,7 +204,7 @@ func _build_ui() -> void:
 	prev_info.add_child(preview_name_lbl)
 
 	preview_hero_lbl = Label.new()
-	preview_hero_lbl.add_theme_font_size_override("font_size", 14)
+	preview_hero_lbl.add_theme_font_size_override("font_size", 16)
 	preview_hero_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	prev_info.add_child(preview_hero_lbl)
 
@@ -247,7 +247,7 @@ func _build_ui() -> void:
 	preview_sig_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	preview_sig_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_sig_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	preview_sig_lbl.add_theme_font_size_override("normal_font_size", 14)
+	preview_sig_lbl.add_theme_font_size_override("normal_font_size", 16)
 	preview_sig_lbl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
 	sig_row.add_child(preview_sig_lbl)
 
@@ -259,12 +259,12 @@ func _build_ui() -> void:
 	var list_hdr := Label.new()
 	list_hdr.text = "DECKLIST (24 CARDS)"
 	list_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_hdr.add_theme_font_size_override("font_size", 13)
+	list_hdr.add_theme_font_size_override("font_size", 15)
 	list_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	list_hdr_row.add_child(list_hdr)
 
 	preview_curve_lbl = Label.new()
-	preview_curve_lbl.add_theme_font_size_override("font_size", 13)
+	preview_curve_lbl.add_theme_font_size_override("font_size", 15)
 	preview_curve_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	list_hdr_row.add_child(preview_curve_lbl)
 
@@ -319,7 +319,7 @@ func _build_ui() -> void:
 
 	var opp_lbl := Label.new()
 	opp_lbl.text = "OPPONENT"
-	opp_lbl.add_theme_font_size_override("font_size", 14)
+	opp_lbl.add_theme_font_size_override("font_size", 15)
 	opp_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	opp_vb.add_child(opp_lbl)
 
@@ -349,7 +349,7 @@ func _build_ui() -> void:
 	var g_lbl := Label.new()
 	g_lbl.text = "👑 SYNDICATE GAUNTLET — Defeat all 4 rival Heroes in a row to earn the Syndicate Crown for your Hero."
 	g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	g_lbl.add_theme_font_size_override("font_size", 14)
+	g_lbl.add_theme_font_size_override("font_size", 16)
 	g_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
 	gauntlet_info_panel.add_child(g_lbl)
 
@@ -364,7 +364,7 @@ func _build_ui() -> void:
 
 	var ord_lbl := Label.new()
 	ord_lbl.text = "TURN ORDER"
-	ord_lbl.add_theme_font_size_override("font_size", 13)
+	ord_lbl.add_theme_font_size_override("font_size", 15)
 	ord_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	ord_vb.add_child(ord_lbl)
 
@@ -409,7 +409,7 @@ func _build_ui() -> void:
 
 	var on_hdr := Label.new()
 	on_hdr.text = "ONLINE 1V1 — 4-LETTER ROOM CODE"
-	on_hdr.add_theme_font_size_override("font_size", 14)
+	on_hdr.add_theme_font_size_override("font_size", 16)
 	on_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	on_vb.add_child(on_hdr)
 
@@ -486,7 +486,7 @@ func _build_ui() -> void:
 	online_status_lbl = Label.new()
 	online_status_lbl.text = "Ready to create or join a 4-letter room."
 	online_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	online_status_lbl.add_theme_font_size_override("font_size", 13)
+	online_status_lbl.add_theme_font_size_override("font_size", 15)
 	online_status_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	on_vb.add_child(online_status_lbl)
 
@@ -515,7 +515,7 @@ func _rebuild_deck_list(all_decks: Array[Dictionary]) -> void:
 	if not custom_decks.is_empty():
 		var c_hdr := Label.new()
 		c_hdr.text = "CUSTOM DECKS (%d)" % custom_decks.size()
-		c_hdr.add_theme_font_size_override("font_size", 14)
+		c_hdr.add_theme_font_size_override("font_size", 15)
 		c_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 		deck_list_vbox.add_child(c_hdr)
 		for cd: Dictionary in custom_decks:
@@ -523,7 +523,7 @@ func _rebuild_deck_list(all_decks: Array[Dictionary]) -> void:
 
 	var p_hdr := Label.new()
 	p_hdr.text = "STARTER PRESETS (%d)" % preset_decks.size()
-	p_hdr.add_theme_font_size_override("font_size", 14)
+	p_hdr.add_theme_font_size_override("font_size", 15)
 	p_hdr.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	deck_list_vbox.add_child(p_hdr)
 	for pd: Dictionary in preset_decks:
@@ -574,7 +574,7 @@ func _make_deck_row(deck_data: Dictionary) -> Control:
 
 	var tag := Label.new()
 	tag.text = "PRESET" if is_preset else "CUSTOM"
-	tag.add_theme_font_size_override("font_size", 13)
+	tag.add_theme_font_size_override("font_size", 14)
 	tag.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED if is_preset else DuelTheme.ACCENT_PLAYABLE)
 	top_line.add_child(tag)
 
@@ -691,21 +691,21 @@ func _refresh_preview() -> void:
 			var orb_bg: Color = Color("#475569") if cdef.cost == 0 else (Color("#ca8a04") if cdef.cost == 1 else (Color("#ea580c") if cdef.cost == 2 else Color("#dc2626")))
 			var orb_bd: Color = Color("#cbd5e1") if cdef.cost == 0 else (Color("#fef08a") if cdef.cost == 1 else (Color("#fed7aa") if cdef.cost == 2 else Color("#fecaca")))
 			var c_orb := PanelContainer.new()
-			c_orb.custom_minimum_size = Vector2(20, 20)
+			c_orb.custom_minimum_size = Vector2(24, 24)
 			c_orb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			c_orb.add_theme_stylebox_override("panel", DuelTheme.make_box(orb_bg, orb_bd, 1, 10, 0))
+			c_orb.add_theme_stylebox_override("panel", DuelTheme.make_box(orb_bg, orb_bd, 1, 12, 0))
 			c_orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var c_lbl := Label.new()
 			c_lbl.text = "%d" % cdef.cost
 			c_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			c_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			c_lbl.add_theme_font_size_override("font_size", 12)
+			c_lbl.add_theme_font_size_override("font_size", 14)
 			c_lbl.add_theme_color_override("font_color", Color.WHITE)
 			c_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			c_orb.add_child(c_lbl)
 			rh.add_child(c_orb)
 
-			var st_ic: Control = DuelIcon.make_style(cdef.style, 14.0)
+			var st_ic: Control = DuelIcon.make_style(cdef.style, 16.0)
 			st_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(st_ic)
 
@@ -713,7 +713,7 @@ func _refresh_preview() -> void:
 			nm_lbl.text = cdef.display_name
 			nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			nm_lbl.clip_text = true
-			nm_lbl.add_theme_font_size_override("font_size", 13)
+			nm_lbl.add_theme_font_size_override("font_size", 15)
 			nm_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_PRIMARY)
 			nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(nm_lbl)
@@ -727,7 +727,7 @@ func _refresh_preview() -> void:
 			ch_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var ch_lbl := Label.new()
 			ch_lbl.text = "⚡+%d" % cdef.charge
-			ch_lbl.add_theme_font_size_override("font_size", 11)
+			ch_lbl.add_theme_font_size_override("font_size", 13)
 			ch_lbl.add_theme_color_override("font_color", p_tx)
 			ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ch_pill.add_child(ch_lbl)
@@ -735,7 +735,7 @@ func _refresh_preview() -> void:
 
 			var cnt_lbl := Label.new()
 			cnt_lbl.text = "×%d" % cnt
-			cnt_lbl.add_theme_font_size_override("font_size", 13)
+			cnt_lbl.add_theme_font_size_override("font_size", 15)
 			cnt_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 			cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(cnt_lbl)
@@ -892,19 +892,30 @@ func _show_card_hover(cdef: CardDef, anchor: Control) -> void:
 	for ch: Node in _hover_card_host.get_children():
 		_hover_card_host.remove_child(ch)
 		ch.queue_free()
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_card_host.add_child(hb)
+
+	var rem_p: PanelContainer = DuelIcon.build_keyword_reminder_panel(cdef)
+	if rem_p != null:
+		hb.add_child(rem_p)
+
 	var ci := CardInstance.new(99999, cdef, 0)
 	var cw := CardWidget.new()
 	cw.setup(ci, cdef.cost, false, false, false, false, false, false, 1.0, false)
 	cw.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hover_card_host.add_child(cw)
-	var csz: Vector2 = cw.get_combined_minimum_size()
-	cw.size = csz
+	hb.add_child(cw)
+
+	var csz: Vector2 = hb.get_combined_minimum_size()
+	hb.size = csz
 	_hover_card_host.size = csz
 
 	var vp_sz: Vector2 = get_viewport_rect().size
 	var a_rect: Rect2 = anchor.get_global_rect()
 	var box_rect: Rect2 = preview_box.get_global_rect() if preview_box != null else a_rect
-	# Place cleanly to the left of the Deck Preview panel so it never covers the decklist row
+	# Place cleanly to the left of the Deck Preview panel so neither card nor reminders cover the decklist
 	var tx: float = box_rect.position.x - csz.x - 14.0
 	if tx < 10.0:
 		tx = clampf(a_rect.position.x + a_rect.size.x + 12.0, 10.0, maxf(10.0, vp_sz.x - csz.x - 10.0))

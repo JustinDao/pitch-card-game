@@ -31,6 +31,11 @@ extends Resource
 
 @export var bonus_power_if_technique_played: int = 0
 @export var bonus_power_if_damaged_last_turn: int = 0
+@export var salvage_threshold: int = 0
+@export var salvage_bonus_power: int = 0
+@export var momentum_threshold: int = 0
+@export var momentum_bonus_power: int = 0
+@export var bonus_power_if_enemy_wall: int = 0
 
 @export var chambered_bonus_power: int = 0
 @export var chambered_cost_reduction: int = 0

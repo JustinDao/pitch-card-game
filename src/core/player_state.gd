@@ -30,6 +30,7 @@ var pending_first_attack_tax: int = 0
 var pending_random_discards: int = 0
 var attacks_played_this_turn: int = 0
 var techniques_played_this_turn: int = 0
+var cards_played_this_turn: int = 0
 var cards_channeled_this_turn: int = 0
 var took_hp_damage_since_last_turn: bool = false
 var next_attack_bonus_power: int = 0

@@ -38,10 +38,11 @@ static func build_theme() -> Theme:
 	var ui_f: Font = get_ui_font()
 	if ui_f != null:
 		t.default_font = ui_f
-	t.default_font_size = 15
+	t.default_font_size = 16
 
-	# Default Label color
+	# Default Label color & comfortable body line-spacing (better-typography 1.5x reading rhythm)
 	t.set_color("font_color", "Label", TEXT_PRIMARY)
+	t.set_constant("line_spacing", "Label", 5)
 
 	# PanelContainer style
 	var panel_sb := make_box(PANEL_BG, BORDER_SUBTLE, 1, 8, 10)
