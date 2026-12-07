@@ -47,12 +47,12 @@ static func build_theme() -> Theme:
 	var panel_sb := make_box(PANEL_BG, BORDER_SUBTLE, 1, 8, 10)
 	t.set_stylebox("panel", "PanelContainer", panel_sb)
 
-	# Buttons (asymmetric H/V padding so buttons breathe horizontally without bloating vertically)
-	var btn_normal := make_pill_box(Color("#1f2942"), BORDER_BRASS, 1, 7, 14, 6)
-	var btn_hover := make_pill_box(Color("#2b395c"), ACCENT_GOLD, 2, 7, 14, 6)
-	var btn_pressed := make_pill_box(Color("#161d30"), ACCENT_GOLD, 2, 7, 14, 6)
-	var btn_disabled := make_pill_box(Color("#141926"), Color("#252d42"), 1, 7, 14, 6)
-	var btn_focus := make_pill_box(Color(0, 0, 0, 0), Color("#fde047"), 3, 7, 14, 6)
+	# Tactile Beveled Buttons (consistent across every screen: 3D bottom lip depresses on click)
+	var btn_normal := make_beveled_box(Color("#1d263e"), BORDER_BRASS.darkened(0.10), 3, 8, 14, 5)
+	var btn_hover := make_beveled_box(Color("#2a3759"), ACCENT_GOLD, 3, 8, 14, 5, Color(1.0, 0.78, 0.22, 0.22), 5)
+	var btn_pressed := make_beveled_box(Color("#131a2b"), ACCENT_GOLD, 1, 8, 14, 6)
+	var btn_disabled := make_beveled_box(Color("#121724"), Color("#252d42"), 1, 8, 14, 5)
+	var btn_focus := make_pill_box(Color(0, 0, 0, 0), Color("#fde047"), 2, 8, 14, 5)
 
 	t.set_stylebox("normal", "Button", btn_normal)
 	t.set_stylebox("hover", "Button", btn_hover)
@@ -104,3 +104,109 @@ static func make_pill_box(
 	sb.content_margin_top = float(pad_y)
 	sb.content_margin_bottom = float(pad_y)
 	return sb
+
+
+static func make_beveled_box(
+	bg: Color,
+	border: Color,
+	bottom_lip: int = 4,
+	corner_radius: int = 10,
+	pad_x: int = 14,
+	pad_y: int = 5,
+	glow_col: Color = Color(0, 0, 0, 0),
+	glow_sz: int = 0
+) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = 2 if bottom_lip >= 4 else 1
+	sb.border_width_right = 2 if bottom_lip >= 4 else 1
+	sb.border_width_top = 2 if bottom_lip >= 4 else 1
+	sb.border_width_bottom = bottom_lip
+	sb.set_corner_radius_all(corner_radius)
+	sb.content_margin_left = float(pad_x)
+	sb.content_margin_right = float(pad_x)
+	sb.content_margin_top = float(pad_y)
+	sb.content_margin_bottom = float(pad_y)
+	if glow_sz > 0 and glow_col.a > 0.01:
+		sb.shadow_color = glow_col
+		sb.shadow_size = glow_sz
+	return sb
+
+
+static func style_action_button(
+	btn: Button,
+	variant: StringName = &"neutral",
+	use_display_font: bool = false,
+	corner_radius: int = 10,
+	pad_x: int = 14,
+	pad_y: int = 6
+) -> void:
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if use_display_font:
+		var df: Font = get_display_font()
+		if df != null:
+			btn.add_theme_font_override("font", df)
+	var bg: Color
+	var hov_bg: Color
+	var prs_bg: Color
+	var bd: Color
+	var hov_bd: Color
+	var txt: Color
+	var glow: Color = Color(0, 0, 0, 0)
+	var glow_sz: int = 0
+	var lip: int = 4
+	match variant:
+		&"primary":
+			bg = Color("#115e45")
+			hov_bg = Color("#167a59")
+			prs_bg = Color("#0c4432")
+			bd = ACCENT_PLAYABLE
+			hov_bd = Color("#6ee7b7")
+			txt = Color("#ecfdf5")
+			glow = Color(0.20, 0.92, 0.65, 0.36)
+			glow_sz = 8
+		&"accent":
+			bg = Color("#362810")
+			hov_bg = Color("#4d3916")
+			prs_bg = Color("#241a0a")
+			bd = ACCENT_GOLD
+			hov_bd = Color("#fde047")
+			txt = Color("#fef3c7")
+			glow = Color(1.0, 0.78, 0.22, 0.28)
+			glow_sz = 7
+		&"info":
+			bg = Color("#122e4a")
+			hov_bg = Color("#19426a")
+			prs_bg = Color("#0c2034")
+			bd = ACCENT_GUARD
+			hov_bd = Color("#7dd3fc")
+			txt = Color("#e0f2fe")
+			glow = Color(0.22, 0.74, 0.97, 0.26)
+			glow_sz = 7
+		&"danger":
+			bg = Color("#45151c")
+			hov_bg = Color("#631d27")
+			prs_bg = Color("#2e0d12")
+			bd = ACCENT_DANGER
+			hov_bd = Color("#fca5a5")
+			txt = Color("#fee2e2")
+			glow = Color(0.94, 0.27, 0.27, 0.30)
+			glow_sz = 7
+		_:
+			bg = Color("#192238")
+			hov_bg = Color("#24314f")
+			prs_bg = Color("#111726")
+			bd = Color("#3b4c70")
+			hov_bd = BORDER_BRASS
+			txt = TEXT_PRIMARY
+			lip = 3
+
+	btn.add_theme_stylebox_override("normal", make_beveled_box(bg, bd, lip, corner_radius, pad_x, pad_y, glow, glow_sz))
+	btn.add_theme_stylebox_override("hover", make_beveled_box(hov_bg, hov_bd, lip, corner_radius, pad_x, pad_y, glow, glow_sz + 2 if glow_sz > 0 else 0))
+	btn.add_theme_stylebox_override("pressed", make_beveled_box(prs_bg, hov_bd, 1, corner_radius, pad_x, pad_y + 1))
+	btn.add_theme_stylebox_override("disabled", make_beveled_box(Color("#121724"), Color("#252d42"), 1, corner_radius, pad_x, pad_y))
+	btn.add_theme_color_override("font_color", txt)
+	btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	btn.add_theme_color_override("font_pressed_color", txt)
+	btn.add_theme_color_override("font_disabled_color", Color("#56617a"))

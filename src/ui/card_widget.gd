@@ -2,16 +2,18 @@ class_name CardWidget
 extends PanelContainer
 
 const OVERCLOCK_FOIL_SHADER: Shader = preload("res://assets/shaders/overclock_foil.gdshader")
+const CARD_SHEEN_SHADER: Shader = preload("res://assets/shaders/card_sheen.gdshader")
 const HOLD_TO_DRAG_MSEC: int = 160
 const MOVE_TO_DRAG_PX: float = 7.0
 
 static var _art_cache: Dictionary = {}
+static var _last_hover_sfx_msec: int = 0
 
 signal primary_clicked(card_uid: int)
 signal channel_clicked(card_uid: int)
 signal drag_started(card_uid: int, global_pos: Vector2)
 signal drag_moved(card_uid: int, global_pos: Vector2)
-signal drag_ended(card_uid: int)
+signal drag_ended(card_uid: int, global_pos: Vector2)
 signal card_hovered(card_widget: CardWidget)
 signal card_unhovered(card_widget: CardWidget)
 
@@ -25,11 +27,17 @@ var from_chamber_display: bool = false
 var chamber_select_mode: bool = false
 var interactive_hover: bool = true
 var allow_drag_reorder: bool = false
+var allow_drag_to_play: bool = false
 var is_being_dragged: bool = false
+var rest_rotation: float = 0.0
+var rest_offset_y: float = 0.0
 
 var _hover_tween: Tween
 var _deal_tween: Tween
 var _slide_tween: Tween
+var _is_hovered: bool = false
+var _sheen_mat: ShaderMaterial = null
+var _hover_sheen_amount: float = 0.0
 var _left_pressing: bool = false
 var _press_global_pos: Vector2 = Vector2.ZERO
 var _press_time_msec: int = 0
@@ -111,33 +119,73 @@ func play_deal_pop(delay_sec: float = 0.0) -> void:
 	_deal_tween.tween_property(self, "modulate:a", 1.0, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
+func apply_fan_pose(rot_rad: float, offset_y: float, instant: bool = false) -> void:
+	rest_rotation = rot_rad
+	rest_offset_y = offset_y
+	if is_being_dragged or _is_hovered:
+		return
+	if instant or not is_inside_tree():
+		rotation = rot_rad
+		position.y = offset_y
+		return
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(self, "rotation", rot_rad, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(self, "position:y", offset_y, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _on_hover_enter() -> void:
 	if not interactive_hover or is_being_dragged or not is_inside_tree():
 		return
+	_is_hovered = true
 	pivot_offset = size * 0.5
-	z_index = 12
+	z_index = 18
 	if _hover_tween != null:
 		_hover_tween.kill()
-	_hover_tween = create_tween()
-	_hover_tween.tween_property(self, "scale", Vector2(1.045, 1.045), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_hover_tween = create_tween().set_parallel(true)
+	_hover_tween.tween_property(self, "scale", Vector2(1.055, 1.055), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if absf(rest_rotation) > 0.001 or absf(rest_offset_y) > 0.5:
+		_hover_tween.tween_property(self, "position:y", rest_offset_y - 16.0, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var now_ms: int = Time.get_ticks_msec()
+	if now_ms - _last_hover_sfx_msec >= 65:
+		_last_hover_sfx_msec = now_ms
+		DuelAudio.play(&"card_hover", 0.0, 0.06)
 	card_hovered.emit(self)
 
 
 func _on_hover_exit() -> void:
+	_is_hovered = false
 	if is_being_dragged:
 		return
 	z_index = 0
 	card_unhovered.emit(self)
 	if not is_inside_tree():
 		scale = Vector2.ONE
+		rotation = rest_rotation
+		position.y = rest_offset_y
 		return
 	if _hover_tween != null:
 		_hover_tween.kill()
-	_hover_tween = create_tween()
-	_hover_tween.tween_property(self, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hover_tween = create_tween().set_parallel(true)
+	_hover_tween.tween_property(self, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hover_tween.tween_property(self, "rotation", rest_rotation, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hover_tween.tween_property(self, "position:y", rest_offset_y, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
 func _process(delta: float) -> void:
+	# Tactile 3D hover-tilt & dynamic specular sheen
+	if _sheen_mat != null:
+		var target_sheen: float = 1.0 if (_is_hovered or is_being_dragged) else 0.0
+		if absf(_hover_sheen_amount - target_sheen) > 0.004 or target_sheen > 0.0:
+			_hover_sheen_amount = lerpf(_hover_sheen_amount, target_sheen, clampf(delta * 14.0, 0.0, 1.0))
+			_sheen_mat.set_shader_parameter("hover_amount", _hover_sheen_amount)
+			if (_is_hovered or is_being_dragged) and size.x > 1.0 and size.y > 1.0:
+				var local_m: Vector2 = get_local_mouse_position()
+				var uv := Vector2(clampf(local_m.x / size.x, 0.0, 1.0), clampf(local_m.y / size.y, 0.0, 1.0))
+				_sheen_mat.set_shader_parameter("mouse_uv", uv)
+				if _is_hovered and not is_being_dragged:
+					var tilt_target: float = (uv.x - 0.5) * 0.068
+					rotation = lerpf(rotation, tilt_target, clampf(delta * 16.0, 0.0, 1.0))
+
 	if not _left_pressing and not is_being_dragged:
 		return
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -156,7 +204,10 @@ func _process(delta: float) -> void:
 		var parent_ctrl := get_parent() as Control
 		if parent_ctrl != null:
 			var desired_local: Vector2 = (gmouse - _drag_grab_offset) - parent_ctrl.global_position
-			desired_local.y = clampf(desired_local.y - 10.0, -18.0, 8.0)
+			if allow_drag_to_play:
+				desired_local.y = clampf(desired_local.y - 10.0, -520.0, 24.0)
+			else:
+				desired_local.y = clampf(desired_local.y - 10.0, -18.0, 8.0)
 			position = position.lerp(desired_local, clampf(delta * 30.0, 0.0, 1.0))
 		var vx: float = (gmouse.x - _last_drag_global_x) / maxf(delta, 0.001)
 		_last_drag_global_x = gmouse.x
@@ -181,17 +232,19 @@ func _begin_drag(gmouse: Vector2) -> void:
 
 
 func _finish_drag() -> void:
+	var drop_pos: Vector2 = get_global_mouse_position()
 	is_being_dragged = false
 	_left_pressing = false
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive_hover else Control.CURSOR_ARROW
-	drag_ended.emit(card.uid)
-	animate_snap_to_slot()
+	drag_ended.emit(card.uid, drop_pos)
+	if is_inside_tree():
+		animate_snap_to_slot()
 
 
 func animate_snap_to_slot() -> void:
 	if not is_inside_tree():
-		position = Vector2.ZERO
-		rotation = 0.0
+		position = Vector2(0.0, rest_offset_y)
+		rotation = rest_rotation
 		scale = Vector2.ONE
 		z_index = 0
 		return
@@ -200,8 +253,8 @@ func animate_snap_to_slot() -> void:
 	if _hover_tween != null:
 		_hover_tween.kill()
 	_slide_tween = create_tween().set_parallel(true)
-	_slide_tween.tween_property(self, "position", Vector2.ZERO, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_slide_tween.tween_property(self, "rotation", 0.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_slide_tween.tween_property(self, "position", Vector2(0.0, rest_offset_y), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_slide_tween.tween_property(self, "rotation", rest_rotation, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_slide_tween.tween_property(self, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_slide_tween.chain().tween_callback(func() -> void: z_index = 0)
 
@@ -288,6 +341,21 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	root_vbox.add_theme_constant_override("separation", 3)
 	root_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(root_vbox)
+
+	# Full-card tactile specular sheen overlay (tracks mouse UV on hover, zero layout impact)
+	_sheen_mat = null
+	_hover_sheen_amount = 0.0
+	if interactive_hover:
+		var sheen_rect := ColorRect.new()
+		sheen_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sheen_rect.color = Color.WHITE
+		sheen_rect.z_index = 2
+		_sheen_mat = ShaderMaterial.new()
+		_sheen_mat.shader = CARD_SHEEN_SHADER
+		_sheen_mat.set_shader_parameter("tint_color", style_col.lightened(0.45))
+		_sheen_mat.set_shader_parameter("hover_amount", 0.0)
+		sheen_rect.material = _sheen_mat
+		add_child(sheen_rect)
 
 	# 0. Top Pitch Strip (FaB 3-Tier: Cyan = +3 Battery, Gold = +2 Hybrid, Ember = +1 Payoff)
 	var pitch_col: Color

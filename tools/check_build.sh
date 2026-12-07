@@ -14,8 +14,8 @@ run_godot_test() {
 	local rc=$?
 	set -e
 	echo "$out"
-	if echo "$out" | grep -qE "SCRIPT ERROR|Parse Error|Invalid access|Invalid call"; then
-		echo "✗ FAILED ($label): Godot emitted a SCRIPT ERROR / Parse Error!"
+	if echo "$out" | grep -qE "SCRIPT ERROR|SHADER ERROR|Parse Error|Invalid access|Invalid call"; then
+		echo "✗ FAILED ($label): Godot emitted a SCRIPT ERROR / SHADER ERROR / Parse Error!"
 		return 1
 	fi
 	if [ "$rc" -ne 0 ]; then

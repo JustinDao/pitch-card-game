@@ -4,6 +4,7 @@ extends Control
 signal back_to_menu_requested
 signal open_deckbuilder_requested(deck_id: String)
 signal start_duel_requested(hero_id: StringName, player_goes_first: bool, rival_hero_id: StringName, deck_card_ids: Array[StringName])
+signal start_gauntlet_requested(hero_id: StringName, player_goes_first: bool, deck_card_ids: Array[StringName])
 signal create_online_room_requested(room_code: String, hero_id: StringName, deck_card_ids: Array[StringName])
 signal join_online_room_requested(room_code: String, hero_id: StringName, deck_card_ids: Array[StringName])
 signal cancel_online_room_requested
@@ -28,6 +29,8 @@ var preview_curve_lbl: Label
 var preview_edit_btn: Button
 var mode_btns: Dictionary = {}
 var ai_mode_vbox: VBoxContainer
+var opp_panel_ref: PanelContainer
+var gauntlet_info_panel: PanelContainer
 var online_mode_panel: PanelContainer
 var online_create_btn: Button
 var online_code_box: PanelContainer
@@ -286,7 +289,8 @@ func _build_ui() -> void:
 	mode_btns.clear()
 	for m_opt: Dictionary in [
 		{"id": "ai", "label": "VS AI"},
-		{"id": "online", "label": "Online 1v1 (Room Code)"},
+		{"id": "gauntlet", "label": "👑 Gauntlet"},
+		{"id": "online", "label": "Online 1v1"},
 	]:
 		var mid: String = String(m_opt["id"])
 		var mb := Button.new()
@@ -305,6 +309,7 @@ func _build_ui() -> void:
 
 	# Opponent Hero Picker
 	var opp_panel := PanelContainer.new()
+	opp_panel_ref = opp_panel
 	opp_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 12))
 	ai_mode_vbox.add_child(opp_panel)
 
@@ -335,6 +340,18 @@ func _build_ui() -> void:
 		opp_flow.add_child(rb)
 		rival_btns[rid] = rb
 	_set_rival(&"random")
+
+	# Gauntlet Ladder Info Banner (shown only in Gauntlet mode)
+	gauntlet_info_panel = PanelContainer.new()
+	gauntlet_info_panel.visible = false
+	gauntlet_info_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#1f1a0d"), DuelTheme.ACCENT_GOLD, 2, 10, 12))
+	ai_mode_vbox.add_child(gauntlet_info_panel)
+	var g_lbl := Label.new()
+	g_lbl.text = "👑 SYNDICATE GAUNTLET — Defeat all 4 rival Heroes in a row to earn the Syndicate Crown for your Hero."
+	g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	g_lbl.add_theme_font_size_override("font_size", 14)
+	g_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
+	gauntlet_info_panel.add_child(g_lbl)
 
 	# Turn Order Picker
 	var ord_panel := PanelContainer.new()
@@ -374,11 +391,9 @@ func _build_ui() -> void:
 	start_duel_btn = Button.new()
 	start_duel_btn.name = "StartDuelBtn"
 	start_duel_btn.text = "⚔   START DUEL"
-	start_duel_btn.custom_minimum_size = Vector2(0, 50)
+	start_duel_btn.custom_minimum_size = Vector2(0, 52)
 	start_duel_btn.add_theme_font_size_override("font_size", 19)
-	start_duel_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#12362a"), DuelTheme.ACCENT_PLAYABLE, 2, 10, 10))
-	start_duel_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#1b4f3d"), DuelTheme.ACCENT_PLAYABLE.lightened(0.2), 2, 10, 10))
-	start_duel_btn.add_theme_stylebox_override("focus", DuelTheme.make_box(Color("#1b4f3d"), DuelTheme.ACCENT_GOLD, 2, 10, 10))
+	DuelTheme.style_action_button(start_duel_btn, &"primary", true, 12, 18, 8)
 	start_duel_btn.pressed.connect(_on_start_duel_pressed)
 	ai_mode_vbox.add_child(start_duel_btn)
 
@@ -740,10 +755,17 @@ func _set_battle_mode(mode: String) -> void:
 		cancel_online_room_requested.emit()
 	battle_mode = mode
 	if ai_mode_vbox != null:
-		ai_mode_vbox.visible = (mode == "ai")
+		ai_mode_vbox.visible = (mode == "ai" or mode == "gauntlet")
+	if opp_panel_ref != null:
+		opp_panel_ref.visible = (mode == "ai")
+	if gauntlet_info_panel != null:
+		gauntlet_info_panel.visible = (mode == "gauntlet")
+	if start_duel_btn != null:
+		start_duel_btn.text = "👑  START GAUNTLET (4 MATCHES)" if mode == "gauntlet" else "⚔   START DUEL"
+		DuelTheme.style_action_button(start_duel_btn, &"accent" if mode == "gauntlet" else &"primary", true, 12, 18, 8)
 	if online_mode_panel != null:
 		online_mode_panel.visible = (mode == "online")
-	var labels: Dictionary = {"ai": "VS AI", "online": "Online 1v1 (Room Code)"}
+	var labels: Dictionary = {"ai": "VS AI", "gauntlet": "👑 Gauntlet", "online": "Online 1v1"}
 	for k: Variant in mode_btns.keys():
 		var b: Button = mode_btns[k] as Button
 		if b == null:
@@ -850,7 +872,10 @@ func _on_start_duel_pressed() -> void:
 		go_first = false
 	elif turn_order_mode == "random":
 		go_first = (Time.get_ticks_usec() % 2) == 0
-	start_duel_requested.emit(hid, go_first, selected_rival_id, cids)
+	if battle_mode == "gauntlet":
+		start_gauntlet_requested.emit(hid, go_first, cids)
+	else:
+		start_duel_requested.emit(hid, go_first, selected_rival_id, cids)
 
 
 func _to_string_name_array(raw: Variant) -> Array[StringName]:
