@@ -11,7 +11,10 @@ var AI_IDX: int = 1
 var is_online_match: bool = false
 var is_tutorial_match: bool = false
 var tutorial_stage: int = 0
+var _tutorial_intro_dismissed: bool = false
 var _tutorial_surge_cell_granted: bool = false
+var _tutorial_expected_action: String = ""
+var _tutorial_expected_uid: int = -1
 var tutorial_overlay: TutorialOverlay
 var net_mgr: DuelNetwork
 var engine: DuelEngine = DuelEngine.new()
@@ -519,6 +522,7 @@ func start_tutorial_match() -> void:
 	_leave_online_room_if_active()
 	is_tutorial_match = true
 	tutorial_stage = 0
+	_tutorial_intro_dismissed = false
 	_tutorial_surge_cell_granted = false
 	HUMAN_IDX = 0
 	AI_IDX = 1
@@ -596,7 +600,23 @@ func _find_hand_card_widget(card_def_id: StringName) -> CardWidget:
 	return null
 
 
+func _is_tutorial_action_allowed(action_kind: String, card_uid: int = -1) -> bool:
+	if not is_tutorial_match or tutorial_stage >= 8 or _tutorial_expected_action.is_empty():
+		return true
+	if action_kind != _tutorial_expected_action:
+		if tutorial_overlay != null:
+			tutorial_overlay.nudge()
+		return false
+	if _tutorial_expected_uid != -1 and card_uid != _tutorial_expected_uid:
+		if tutorial_overlay != null:
+			tutorial_overlay.nudge()
+		return false
+	return true
+
+
 func _refresh_tutorial_overlay() -> void:
+	_tutorial_expected_action = ""
+	_tutorial_expected_uid = -1
 	if tutorial_overlay == null:
 		return
 	if not is_tutorial_match or engine.players.size() < 2 or engine.winner != -1:
@@ -604,6 +624,19 @@ func _refresh_tutorial_overlay() -> void:
 		return
 	if menu_modal.visible or settings_modal.visible or codex_modal.visible or scrap_modal.visible or log_modal.visible:
 		tutorial_overlay.visible = false
+		return
+
+	# Pre-game Quick Briefing: call out Goal, Charge resources, Signature, and End-of-Turn Draw-to-4 before any action!
+	if not _tutorial_intro_dismissed:
+		_tutorial_expected_action = "intro_continue"
+		_tutorial_expected_uid = -1
+		tutorial_overlay.show_intro_briefing(
+			"WELCOME TO OVERCLOCK",
+			"[color=#ffbe0b]• Goal:[/color] Drop your rival's HP to 0 (or run them out of cards to draw).\n\n" +
+			"[color=#ffbe0b]• Resources (Charge):[/color] Channel any card in hand to gain Charge and pay card costs. Channeled cards aren't lost — they cycle to the bottom of your deck, powering up Overclock cards for Cycle 2.\n\n" +
+			"[color=#ffbe0b]• Hero Signature:[/color] Every Hero has a reusable Signature attack you can fire once per turn with Charge — no card from hand required.\n\n" +
+			"[color=#ffbe0b]• End of Turn (Draw to 4):[/color] After attacking, you may stash 1 card in your Chamber and then draw back up to 4 cards — so spend your hand freely on offense or Guard!"
+		)
 		return
 
 	var human: PlayerState = engine.players[HUMAN_IDX]
@@ -619,6 +652,8 @@ func _refresh_tutorial_overlay() -> void:
 				g_cw = _get_first_hand_card_widget()
 			var g_name: String = g_cw.card.def.display_name if g_cw != null and g_cw.card != null else "a card"
 			var g_val: int = g_cw.card.def.guard if g_cw != null and g_cw.card != null else 3
+			_tutorial_expected_action = "guard_toggle"
+			_tutorial_expected_uid = g_cw.card.uid if g_cw != null and g_cw.card != null else -1
 			tutorial_overlay.show_step(
 				"STEP 6 / 8",
 				"DEFEND WITH GUARD",
@@ -640,6 +675,8 @@ func _refresh_tutorial_overlay() -> void:
 							break
 			var g2_name: String = g2_cw.card.def.display_name if g2_cw != null and g2_cw.card != null else "another card"
 			var g2_val: int = g2_cw.card.def.guard if g2_cw != null and g2_cw.card != null else 3
+			_tutorial_expected_action = "guard_toggle"
+			_tutorial_expected_uid = g2_cw.card.uid if g2_cw != null and g2_cw.card != null else -1
 			tutorial_overlay.show_step(
 				"STEP 6 / 8",
 				"MULTI-CARD GUARD",
@@ -649,6 +686,8 @@ func _refresh_tutorial_overlay() -> void:
 			)
 		else:
 			var confirm_b := arena_action_row.find_child("ConfirmGuardBtn", true, false) as Control
+			_tutorial_expected_action = "confirm_guard"
+			_tutorial_expected_uid = -1
 			tutorial_overlay.show_step(
 				"STEP 6 / 8",
 				"CONFIRM YOUR GUARD",
@@ -669,6 +708,8 @@ func _refresh_tutorial_overlay() -> void:
 		var ch_cw: CardWidget = _find_hand_card_widget(&"haymaker")
 		if ch_cw == null:
 			ch_cw = _get_first_hand_card_widget()
+		_tutorial_expected_action = "chamber"
+		_tutorial_expected_uid = ch_cw.card.uid if ch_cw != null and ch_cw.card != null else -1
 		tutorial_overlay.show_step(
 			"STEP 5 / 8",
 			"STASH A CARD IN CHAMBER",
@@ -688,6 +729,8 @@ func _refresh_tutorial_overlay() -> void:
 		if human.techniques_played_this_turn == 0 and _find_hand_card_widget(&"arc_capacitor") != null:
 			tutorial_stage = 0
 			var cap_cw: CardWidget = _find_hand_card_widget(&"arc_capacitor")
+			_tutorial_expected_action = "play"
+			_tutorial_expected_uid = cap_cw.card.uid if cap_cw != null and cap_cw.card != null else -1
 			tutorial_overlay.show_step(
 				"STEP 1 / 8",
 				"ACTIONS & +1 ACTION",
@@ -701,6 +744,8 @@ func _refresh_tutorial_overlay() -> void:
 			tutorial_stage = 1
 			var v_cw: CardWidget = _find_hand_card_widget(&"volt_uppercut")
 			var ch_btn: Control = v_cw.find_child("ChannelBtn", true, false) as Control if v_cw != null else null
+			_tutorial_expected_action = "channel"
+			_tutorial_expected_uid = v_cw.card.uid if v_cw != null and v_cw.card != null else -1
 			tutorial_overlay.show_step(
 				"STEP 2 / 8",
 				"CHANNEL FOR CHARGE",
@@ -713,6 +758,8 @@ func _refresh_tutorial_overlay() -> void:
 		if human.attacks_played_this_turn == 0 and _find_hand_card_widget(&"core_slam") != null:
 			tutorial_stage = 2
 			var slam_cw: CardWidget = _find_hand_card_widget(&"core_slam")
+			_tutorial_expected_action = "play"
+			_tutorial_expected_uid = slam_cw.card.uid if slam_cw != null and slam_cw.card != null else -1
 			tutorial_overlay.show_step(
 				"STEP 3 / 8",
 				"ATTACK & STYLE SYNC",
@@ -723,6 +770,8 @@ func _refresh_tutorial_overlay() -> void:
 			return
 
 		tutorial_stage = 3
+		_tutorial_expected_action = "end_turn"
+		_tutorial_expected_uid = -1
 		tutorial_overlay.show_step(
 			"STEP 4 / 8",
 			"END YOUR TURN & CYCLE",
@@ -743,10 +792,12 @@ func _refresh_tutorial_overlay() -> void:
 		if sc_cw != null and tutorial_stage < 7:
 			tutorial_stage = 6
 			var sc_btn: Control = sc_cw.find_child("ChannelBtn", true, false) as Control
+			_tutorial_expected_action = "channel"
+			_tutorial_expected_uid = sc_cw.card.uid if sc_cw != null and sc_cw.card != null else -1
 			tutorial_overlay.show_step(
 				"STEP 7 / 8",
-				"GOING 2ND: SURGE CELL",
-				"In normal matches, whoever goes 2nd starts with a bonus Surge Cell — a one-use Ephemeral card you can Guard (4) with or Channel (+1 Charge) before it vanishes (cannot be Chambered). Click Chan +1 on Surge Cell to try it!",
+				"BONUS LESSON: SURGE CELL",
+				"We added a practice Surge Cell to your hand! In regular matches, only the player going 2nd starts with one — it's an Ephemeral card (vanishes after use, cannot be Chambered) worth 4 Guard or +1 Charge. Click Chan +1 on Surge Cell to try it!",
 				sc_btn if sc_btn != null else sc_cw,
 				true
 			)
@@ -772,6 +823,8 @@ func _refresh_tutorial_overlay() -> void:
 			var r_btn: Control = r_cw.find_child("ChannelBtn", true, false) as Control if r_cw != null else null
 			var r_name: String = r_cw.card.def.display_name if r_cw != null and r_cw.card != null else "a card"
 			var r_chg: int = r_cw.card.def.charge if r_cw != null and r_cw.card != null else 1
+			_tutorial_expected_action = "channel"
+			_tutorial_expected_uid = r_cw.card.uid if r_cw != null and r_cw.card != null else -1
 			tutorial_overlay.show_step(
 				"STEP 8 / 8",
 				"POWER YOUR SIGNATURE",
@@ -780,6 +833,8 @@ func _refresh_tutorial_overlay() -> void:
 				true
 			)
 		else:
+			_tutorial_expected_action = "signature"
+			_tutorial_expected_uid = -1
 			tutorial_overlay.show_step(
 				"STEP 8 / 8",
 				"UNLEASH YOUR SIGNATURE",
@@ -854,6 +909,11 @@ func _build_layout() -> void:
 	_build_settings_modal()
 	tutorial_overlay = TutorialOverlay.new()
 	tutorial_overlay.exit_tutorial_requested.connect(exit_tutorial)
+	tutorial_overlay.intro_continue_requested.connect(func() -> void:
+		_tutorial_intro_dismissed = true
+		DuelAudio.play(&"ui_click", 0.0, 0.04)
+		_refresh_tutorial_overlay()
+	)
 	add_child(tutorial_overlay)
 	_build_hover_preview_layer()
 
@@ -4370,7 +4430,7 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		var eff_cost: int = engine.get_card_effective_cost(HUMAN_IDX, c)
 		var can_play: bool = engine.can_play_card(HUMAN_IDX, c.uid)
 		var can_channel: bool = engine.can_channel_card(HUMAN_IDX, c.uid)
-		cw.allow_drag_to_play = (can_play or can_channel) and not is_human_guard and not is_chamber_pick
+		cw.allow_drag_to_play = (can_play or can_channel) and not is_human_guard and not is_chamber_pick and not (is_tutorial_match and tutorial_stage < 8)
 		var g_sel: bool = selected_guard_hand_uids.has(c.uid)
 		var can_chamber_this: bool = is_chamber_pick and engine.can_chamber_card(HUMAN_IDX, c.uid)
 		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, g_sel, false, can_chamber_this, 1.0)
@@ -4607,6 +4667,8 @@ func _on_hand_card_primary_clicked(card_uid: int) -> void:
 	var human: PlayerState = engine.players[HUMAN_IDX]
 
 	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX:
+		if not _is_tutorial_action_allowed("guard_toggle", card_uid):
+			return
 		if selected_guard_hand_uids.has(card_uid):
 			selected_guard_hand_uids.erase(card_uid)
 		else:
@@ -4615,6 +4677,8 @@ func _on_hand_card_primary_clicked(card_uid: int) -> void:
 		return
 
 	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and engine.active_player == HUMAN_IDX:
+		if not _is_tutorial_action_allowed("chamber", card_uid):
+			return
 		if (human.chamber == null or flush_chamber_checked) and engine.can_chamber_card(HUMAN_IDX, card_uid):
 			var fl: bool = flush_chamber_checked
 			if engine.submit_chamber_step(HUMAN_IDX, fl, card_uid) and is_online_match and net_mgr != null:
@@ -4622,6 +4686,8 @@ func _on_hand_card_primary_clicked(card_uid: int) -> void:
 		return
 
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
+		if not _is_tutorial_action_allowed("play", card_uid):
+			return
 		if engine.can_play_card(HUMAN_IDX, card_uid):
 			if engine.play_card(HUMAN_IDX, card_uid) and is_online_match and net_mgr != null:
 				net_mgr.send_action("play", {"uid": card_uid})
@@ -4651,6 +4717,10 @@ func _sync_responsive_sidebar() -> void:
 
 
 func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
+	if is_tutorial_match and tutorial_stage < 8:
+		if tutorial_overlay != null:
+			tutorial_overlay.nudge()
+		return
 	_hide_hover_preview()
 	_dragging_hand_uid = card_uid
 	if drag_drop_overlay == null or engine == null or engine.winner != -1:
@@ -4853,6 +4923,8 @@ func reorder_hand_visual(card_uid: int, target_idx: int) -> bool:
 
 
 func _on_hand_card_channel_clicked(card_uid: int) -> void:
+	if not _is_tutorial_action_allowed("channel", card_uid):
+		return
 	if engine.can_channel_card(HUMAN_IDX, card_uid):
 		if engine.channel_card(HUMAN_IDX, card_uid) and is_online_match and net_mgr != null:
 			net_mgr.send_action("channel", {"uid": card_uid})
@@ -4862,34 +4934,48 @@ func _on_chamber_card_clicked(card_uid: int) -> void:
 	if engine.winner != -1:
 		return
 	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX:
+		if not _is_tutorial_action_allowed("guard_toggle", card_uid):
+			return
 		selected_guard_chamber = not selected_guard_chamber
 		_refresh_ui()
 		return
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
+		if not _is_tutorial_action_allowed("play", card_uid):
+			return
 		if engine.can_play_card(HUMAN_IDX, card_uid):
 			if engine.play_card(HUMAN_IDX, card_uid) and is_online_match and net_mgr != null:
 				net_mgr.send_action("play", {"uid": card_uid})
 
 
 func _on_signature_pressed() -> void:
+	if not _is_tutorial_action_allowed("signature"):
+		return
 	if engine.can_activate_signature(HUMAN_IDX):
 		if engine.activate_signature(HUMAN_IDX) and is_online_match and net_mgr != null:
 			net_mgr.send_action("signature")
 
 
 func _on_undo_channel_pressed() -> void:
+	if is_tutorial_match and tutorial_stage < 8:
+		if tutorial_overlay != null:
+			tutorial_overlay.nudge()
+		return
 	if engine.can_undo_channel(HUMAN_IDX):
 		if engine.undo_last_channel(HUMAN_IDX) and is_online_match and net_mgr != null:
 			net_mgr.send_action("undo_channel")
 
 
 func _on_end_turn_pressed() -> void:
+	if not _is_tutorial_action_allowed("end_turn"):
+		return
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
 		if engine.begin_end_phase(HUMAN_IDX) and is_online_match and net_mgr != null:
 			net_mgr.send_action("end_phase")
 
 
 func _on_confirm_guard_pressed() -> void:
+	if not _is_tutorial_action_allowed("confirm_guard"):
+		return
 	var uids_copy: Array[int] = selected_guard_hand_uids.duplicate()
 	var use_ch: bool = selected_guard_chamber
 	if engine.submit_guard(HUMAN_IDX, uids_copy, use_ch) and is_online_match and net_mgr != null:

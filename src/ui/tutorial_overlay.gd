@@ -2,6 +2,7 @@ class_name TutorialOverlay
 extends Control
 
 signal exit_tutorial_requested
+signal intro_continue_requested
 
 var _target_ctrl: Control = null
 var _target_rect: Rect2 = Rect2()
@@ -23,6 +24,8 @@ var _step_lbl: Label
 var _title_lbl: Label
 var _body_rtl: RichTextLabel
 var _coach_exit_btn: Button
+var _intro_continue_btn: Button
+var _is_intro_briefing: bool = false
 
 var _top_banner: PanelContainer
 var _top_banner_lbl: Label
@@ -129,6 +132,17 @@ func _build_ui() -> void:
 	_body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cvb.add_child(_body_rtl)
 
+	_intro_continue_btn = Button.new()
+	_intro_continue_btn.name = "TutorialStartBtn"
+	_intro_continue_btn.text = "Start Trial Match →"
+	_intro_continue_btn.visible = false
+	_intro_continue_btn.custom_minimum_size = Vector2(220, 42)
+	_intro_continue_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_intro_continue_btn.add_theme_font_size_override("font_size", 16)
+	DuelTheme.style_action_button(_intro_continue_btn, &"primary", true, 10, 18, 6)
+	_intro_continue_btn.pressed.connect(func() -> void: intro_continue_requested.emit())
+	cvb.add_child(_intro_continue_btn)
+
 
 func _make_scrim_rect(col: Color) -> ColorRect:
 	var r := ColorRect.new()
@@ -139,10 +153,34 @@ func _make_scrim_rect(col: Color) -> ColorRect:
 	return r
 
 
+func nudge() -> void:
+	_nudge_flash = 1.0
+	DuelAudio.play(&"ui_click", -6.0, 0.05)
+
+
 func _on_scrim_clicked(event: InputEvent) -> void:
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
-		_nudge_flash = 1.0
-		DuelAudio.play(&"ui_click", -6.0, 0.05)
+		nudge()
+
+
+func show_intro_briefing(title: String, body_text: String) -> void:
+	visible = true
+	_is_free_play = false
+	_is_intro_briefing = true
+	_target_ctrl = null
+	_has_target = false
+	_block_outside = true
+	_step_lbl.text = "HOW TO PLAY · QUICK BRIEFING"
+	_title_lbl.text = title
+	_body_rtl.custom_minimum_size = Vector2(540, 0)
+	_body_rtl.text = DuelIcon.format_syndicate_bbcode(body_text, 15)
+	_top_banner_lbl.text = "TUTORIAL · BRIEFING"
+	_coach_panel.custom_minimum_size = Vector2(580, 0)
+	_coach_panel.visible = true
+	if _intro_continue_btn != null:
+		_intro_continue_btn.visible = true
+	_update_layout()
+	call_deferred("_update_layout")
 
 
 func show_step(
@@ -154,13 +192,18 @@ func show_step(
 ) -> void:
 	visible = true
 	_is_free_play = false
+	_is_intro_briefing = false
 	_target_ctrl = target_ctrl
 	_block_outside = block_outside
 	_step_lbl.text = step_tag
 	_title_lbl.text = title
+	_body_rtl.custom_minimum_size = Vector2(372, 0)
 	_body_rtl.text = DuelIcon.format_syndicate_bbcode(body_text, 14)
 	_top_banner_lbl.text = "TUTORIAL · %s" % step_tag
+	_coach_panel.custom_minimum_size = Vector2(400, 0)
 	_coach_panel.visible = true
+	if _intro_continue_btn != null:
+		_intro_continue_btn.visible = false
 	_update_layout()
 	call_deferred("_update_layout")
 
@@ -168,11 +211,14 @@ func show_step(
 func show_free_play(banner_text: String = "TUTORIAL · Defeat Kade to finish!") -> void:
 	visible = true
 	_is_free_play = true
+	_is_intro_briefing = false
 	_target_ctrl = null
 	_has_target = false
 	_block_outside = false
 	_top_banner_lbl.text = banner_text
 	_coach_panel.visible = false
+	if _intro_continue_btn != null:
+		_intro_continue_btn.visible = false
 	_set_scrims_visible(false)
 	_update_layout()
 	if _draw_layer != null:
@@ -227,6 +273,17 @@ func _update_layout() -> void:
 			_target_rect = raw_r.grow(6.0)
 
 	if not _has_target:
+		if _is_intro_briefing:
+			_set_scrims_visible(true)
+			_scrim_top.position = Vector2.ZERO
+			_scrim_top.size = vp
+			_scrim_bottom.size = Vector2.ZERO
+			_scrim_left.size = Vector2.ZERO
+			_scrim_right.size = Vector2.ZERO
+			var b_sz: Vector2 = _coach_panel.get_combined_minimum_size()
+			_coach_panel.size = Vector2(maxf(580.0, b_sz.x), b_sz.y)
+			_coach_panel.position = Vector2((vp.x - _coach_panel.size.x) * 0.5, maxf(68.0, (vp.y - _coach_panel.size.y) * 0.46))
+			return
 		_set_scrims_visible(false)
 		var c_sz: Vector2 = _coach_panel.get_combined_minimum_size()
 		_coach_panel.size = Vector2(maxf(360.0, c_sz.x), c_sz.y)

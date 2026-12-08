@@ -233,16 +233,15 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"monowire_slash", "Monowire Slash", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
-		0, 3, 3, 1, "Sync [Shadow]: +2 Power."
+		0, 3, 3, 1, "Sync [Shadow]: +1 Power."
 	)
 	c.sync_style = DuelTypes.Style.SHADOW
-	c.sync_bonus_power = 2
+	c.sync_bonus_power = 1
 
 	c = _make_card(
 		&"nerve_strike", "Nerve Strike", DuelTypes.Style.CHEM, DuelTypes.CardType.ATTACK,
 		1, 4, 2, 1, "On-Hit: Enemy discards 1 random card next turn."
 	)
-	c.grants_action = true
 	c.ops = [{"when": "on_hit", "op": "queue_enemy_discard", "amount": 1}]
 
 	c = _make_card(
@@ -302,7 +301,7 @@ static func _register_kade_cards() -> void:
 
 	c = _make_card(
 		&"neural_tap", "Neural Tap", DuelTypes.Style.CHEM, DuelTypes.CardType.TECHNIQUE,
-		2, 0, 2, 2, "Draw 2 cards."
+		3, 0, 2, 2, "Draw 2 cards."
 	)
 	c.ops = [{"when": "on_play", "op": "draw", "amount": 2}]
 
@@ -1271,11 +1270,11 @@ static func _register_heroes() -> void:
 	kade.portrait_path = "res://assets/art/heroes/kade.png"
 	kade.signature_id = &"flicker_cut"
 	kade.signature_name = "Flicker Cut"
-	kade.signature_cost = 1
+	kade.signature_cost = 2
 	kade.signature_power = 1
 	kade.signature_grants_action = true
 	kade.signature_flicker_peek = false
-	kade.signature_text = "⚡ Chain · Cost 1: 1 Power Attack. On-Hit: Next Attack +1 Power."
+	kade.signature_text = "⚡ Chain · Cost 2: 1 Power Attack. On-Hit: Next Attack +1 Power."
 	kade.archetype = "Tempo Assassin"
 	kade.difficulty = "Fast & Technical"
 	kade.lore = "Raised in the rain-soaked cable alleys beneath the Spire, Kade learned to string razor-thin monowire across alleyways before he could read a ledger. Working as a ghost-blade for hire, he slips past heavy armor with toxic cuts and vanishes before the counter-swing lands."

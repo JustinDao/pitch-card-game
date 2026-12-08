@@ -66,6 +66,15 @@ static func _decide_guard(engine: DuelEngine, defender_idx: int) -> bool:
 	if atk_p.hp <= 6 and def_p.hp >= 10:
 		hp_point_value *= 0.80
 
+	# Archetype Guard Context: detect Revenge (Vane) and Salvage (Orin) incentives once per Guard decision
+	var wants_revenge: bool = (
+		not def_p.took_hp_damage_since_last_turn
+		and def_p.hp >= 9
+		and def_p.hero.signature_id == &"grudge_hook"
+	)
+	var wants_salvage: bool = (def_p.hero.primary_style == DuelTypes.Style.FORGE or def_p.hero.signature_id == &"anvil_breaker")
+	var cur_scrap: int = def_p.scrap.size()
+
 	var best_score: float = -999999.0
 	var best_uids: Array[int] = []
 	var best_use_chamber: bool = false
@@ -76,6 +85,7 @@ static func _decide_guard(engine: DuelEngine, defender_idx: int) -> bool:
 			var kept_after_guard: Array[CardInstance] = []
 			var guard_sum: int = 0
 			var card_cost_penalty: float = 0.0
+			var non_eph_guarded: int = 0
 
 			for i: int in range(n_hand):
 				var c: CardInstance = def_p.hand[i]
@@ -83,6 +93,8 @@ static func _decide_guard(engine: DuelEngine, defender_idx: int) -> bool:
 					uids.append(c.uid)
 					guard_sum += c.get_effective_guard(false)
 					card_cost_penalty += 0.15 if free_t1_block else _hand_card_keep_value(c, def_p)
+					if not c.def.is_ephemeral:
+						non_eph_guarded += 1
 				else:
 					kept_after_guard.append(c)
 
@@ -92,6 +104,8 @@ static func _decide_guard(engine: DuelEngine, defender_idx: int) -> bool:
 				var ch_c: CardInstance = def_p.chamber
 				guard_sum += ch_c.get_effective_guard(true)
 				card_cost_penalty += _chamber_card_keep_value(ch_c)
+				if not ch_c.def.is_ephemeral:
+					non_eph_guarded += 1
 				if ch_c.def.chamber_counter_damage > 0:
 					var eff_cc: int = ch_c.def.chamber_counter_damage
 					if atk_p.shield > 0:
@@ -123,6 +137,25 @@ static func _decide_guard(engine: DuelEngine, defender_idx: int) -> bool:
 			score -= card_cost_penalty
 			score -= float(overblock) * 0.28
 			score += counter_bonus
+
+			# Archetype Guard #1 — Revenge (Vane): intentionally let 1-2 clean damage through at healthy HP to ignite Revenge!
+			if not free_t1_block and not def_p.took_hp_damage_since_last_turn and hp_loss >= 1 and hp_loss <= 2 and hp_loss < def_p.hp and on_hit_threat < 2.2:
+				var has_revenge_payoff: bool = wants_revenge
+				if not has_revenge_payoff:
+					for kc: CardInstance in kept_after_guard:
+						if kc.def.bonus_power_if_damaged_last_turn > 0:
+							has_revenge_payoff = true
+							break
+				if has_revenge_payoff and def_p.hp - hp_loss >= 7:
+					score += 1.65
+
+			# Archetype Guard #2 — Salvage (Orin): guarding feeds Scrap toward Salvage 4 / 6 / 7 thresholds!
+			if wants_salvage and non_eph_guarded > 0 and cur_scrap < 7:
+				var new_scrap: int = cur_scrap + non_eph_guarded
+				score += float(non_eph_guarded) * 0.42
+				for thresh: int in [4, 6, 7]:
+					if cur_scrap < thresh and new_scrap >= thresh:
+						score += 0.85
 
 			# Crackback-hand synergy: reward keeping a coherent playable hand (Battery + Payoff or 0C plays),
 			# and penalize keeping bricked 2-3 Cost cards with zero fuel!
@@ -184,8 +217,8 @@ static func _evaluate_on_hit_threat(engine: DuelEngine, defender_idx: int, atk_c
 	if atk_card == null:
 		var atk_idx: int = int(engine.combat_ctx.get("attacker_idx", 1 - defender_idx))
 		var sig_id: StringName = StringName(engine.combat_ctx.get("signature_id", &""))
-		if sig_id == &"flicker_cut" and engine.players[atk_idx].hero.signature_flicker_peek:
-			return 1.15 # Worth blocking with spare 0-cost/Shield, NOT burning a +3 Overclock battery at 18 HP!
+		if sig_id == &"flicker_cut":
+			return 0.45 # On-Hit: Next Attack +1 Power (worth soaking with Shield, NEVER burning a 2-3 Guard card for 1+1=2 dmg!)
 		if sig_id == &"static_verdict" and engine.players[atk_idx].signature_bonus_power < 2:
 			return 2.0 # Letting Static Verdict ramp permanently into 3-4P is dangerous!
 		return 0.0
@@ -222,6 +255,10 @@ static func _evaluate_on_hit_threat(engine: DuelEngine, defender_idx: int, atk_c
 				threat += float(int(op_dict.get("amount", 1))) * 1.15
 			"buff_next_attack":
 				threat += float(int(op_dict.get("amount", 1))) * 1.15
+			"reforge_from_scrap":
+				threat += 1.85
+			"gain_charge":
+				threat += float(int(op_dict.get("amount", 1))) * 1.0
 	return threat
 
 
@@ -343,278 +380,368 @@ static func _simulate_turn_line(
 			pool_pips.append(pc.def.style)
 		channeled_styles.append(pc.def.style)
 
-	var charge_left: int = pool_pips.size()
-	var sim_actions: int = p.actions_remaining
-	var tech_count: int = p.techniques_played_this_turn
-	var atk_count: int = p.attacks_played_this_turn
-	var chan_count: int = p.cards_channeled_this_turn + pitch_cards.size()
-	var next_atk_buff: int = p.next_attack_bonus_power
-	var opp_shield_sim: int = opp.shield
-	var opp_chamber_up: bool = (opp.chamber != null)
-	var self_hp_sim: int = p.hp
-	var self_shield_sim: int = p.shield
-	var sig_used_sim: bool = p.signature_used_this_turn
-	var chamber_card: CardInstance = p.chamber
-
-	var remaining: Array[CardInstance] = kept_hand.duplicate()
-	var actions: Array[Dictionary] = []
-	var total_val: float = pitch_oc_equity
-	var total_attack_dmg: int = 0
-	var opp_free_block_rem: int = (opp.hand.size() * 2 + 2) if t1_free_opp_block else 0
-
 	var ordered_pitches: Array[CardInstance] = pitch_cards.duplicate()
 	ordered_pitches.sort_custom(func(a: CardInstance, b: CardInstance) -> bool:
 		return a.def.charge > b.def.charge
 	)
 
-	# Identify the single best card to reserve for an empty Chamber (5-card turn setup!)
-	var reserve_uid: int = -1
-	if chamber_card == null:
-		var best_res_val: float = 2.5
-		for rc: CardInstance in remaining:
-			var rv: float = _chamber_reserve_value(rc)
-			if rv > best_res_val:
-				best_res_val = rv
-				reserve_uid = rc.uid
+	var opp_free_block_rem: int = (opp.hand.size() * 2 + 2) if t1_free_opp_block else 0
+	var base_penalties: float = (-1.65 if used_ephemeral_pitch else 0.0)
+	var opp_max_guard: int = opp.hand.size() * 3 + (3 if opp.chamber != null else 0)
 
-	for _iter: int in range(8):
-		if sim_actions <= 0:
-			break
-		var best_act_score: float = 0.05
-		var best_act: Dictionary = {}
+	var best_res: Dictionary = {
+		"score": -999.0,
+		"first_action": {"kind": "end_turn"},
+	}
+	var budget: Array[int] = [20]
 
-		var pool_candidates: Array[CardInstance] = []
-		pool_candidates.append_array(remaining)
-		if chamber_card != null:
-			pool_candidates.append(chamber_card)
+	_dfs_turn_seq(
+		p, opp,
+		kept_hand, p.chamber,
+		pool_pips, channeled_styles,
+		p.actions_remaining,
+		p.techniques_played_this_turn,
+		p.attacks_played_this_turn,
+		p.cards_played_this_turn,
+		p.cards_channeled_this_turn + pitch_cards.size(),
+		p.next_attack_bonus_power,
+		opp.shield,
+		opp.chamber != null,
+		p.hp,
+		p.shield,
+		p.signature_used_this_turn,
+		pitch_oc_equity + base_penalties,
+		0,
+		opp_free_block_rem,
+		t1_free_opp_block,
+		opp_max_guard,
+		false,
+		0,
+		{},
+		best_res,
+		budget
+	)
 
-		# Count how many other affordable plays exist so +1 Action starters sequence BEFORE turn-ending finishers!
-		var affordable_plays: int = 0
-		for pc_chk: CardInstance in pool_candidates:
-			var fc: bool = (chamber_card == pc_chk)
-			var sy: bool = _sim_has_sync(pool_pips, channeled_styles, pc_chk.def.sync_style, pc_chk.get_base_cost())
-			var chk_c: int = pc_chk.get_effective_cost(sy, fc)
-			if pc_chk.def.card_type == DuelTypes.CardType.ATTACK and atk_count == 0 and p.first_attack_tax_this_turn > 0:
-				chk_c += p.first_attack_tax_this_turn
-			if chk_c <= charge_left:
-				affordable_plays += 1
-		if not sig_used_sim and p.get_signature_cost() <= charge_left:
-			affordable_plays += 1
+	if float(best_res["score"]) <= -998.0:
+		return {"score": -999.0, "first_action": {"kind": "end_turn"}}
 
-		for c: CardInstance in pool_candidates:
-			var from_ch: bool = (chamber_card == c)
-			var is_sync_avail: bool = _sim_has_sync(pool_pips, channeled_styles, c.def.sync_style, c.get_base_cost())
-			var eff_cost: int = c.get_effective_cost(is_sync_avail, from_ch)
-			if c.def.card_type == DuelTypes.CardType.ATTACK and atk_count == 0 and p.first_attack_tax_this_turn > 0:
-				eff_cost += p.first_attack_tax_this_turn
-			if eff_cost > charge_left:
+	if not ordered_pitches.is_empty():
+		best_res["first_action"] = {"kind": "channel", "card_uid": ordered_pitches[0].uid}
+	return best_res
+
+
+static func _dfs_turn_seq(
+	p: PlayerState,
+	opp: PlayerState,
+	remaining: Array[CardInstance],
+	chamber_card: CardInstance,
+	pool_pips: Array[DuelTypes.Style],
+	channeled_styles: Array[DuelTypes.Style],
+	sim_actions: int,
+	tech_count: int,
+	atk_count: int,
+	cards_played: int,
+	chan_count: int,
+	next_atk_buff: int,
+	opp_shield_sim: int,
+	opp_chamber_up: bool,
+	self_hp_sim: int,
+	self_shield_sim: int,
+	sig_used_sim: bool,
+	total_val: float,
+	total_attack_dmg: int,
+	opp_free_block_rem: int,
+	t1_free_opp_block: bool,
+	opp_max_guard: int,
+	first_atk_was_probe: bool,
+	depth: int,
+	first_action: Dictionary,
+	best_res: Dictionary,
+	budget: Array[int]
+) -> void:
+	var charge_left: int = pool_pips.size()
+
+	# Evaluate stopping right here (only if at least 1 play/signature was taken in this line)
+	if depth > 0:
+		var end_sc: float = total_val
+		if next_atk_buff > 0:
+			end_sc -= float(next_atk_buff) * 0.9
+		if not t1_free_opp_block and total_attack_dmg >= opp.hp + opp_max_guard:
+			end_sc += 120.0
+		elif not t1_free_opp_block and total_attack_dmg >= opp.hp + opp.hand.size() * 2:
+			end_sc += 4.5
+		end_sc += _score_end_turn_reserve(p, remaining, chamber_card, charge_left)
+		if p.chamber != null and chamber_card == null:
+			end_sc -= 1.2
+		if end_sc > float(best_res["score"]):
+			best_res["score"] = end_sc
+			best_res["first_action"] = first_action
+
+	if sim_actions <= 0 or depth >= 6 or budget[0] <= 0:
+		return
+
+	# Gather legal candidates (deduplicating identical hand cards at this depth)
+	var seen_hand_keys: Dictionary = {}
+	var candidates: Array[Dictionary] = []
+
+	for c: CardInstance in remaining:
+		var is_sync_avail: bool = _sim_has_sync(pool_pips, channeled_styles, c.def.sync_style, c.get_base_cost())
+		var eff_cost: int = c.get_effective_cost(is_sync_avail, false)
+		if c.def.card_type == DuelTypes.CardType.ATTACK and atk_count == 0 and p.first_attack_tax_this_turn > 0:
+			eff_cost += p.first_attack_tax_this_turn
+		if eff_cost > charge_left:
+			continue
+		if c.def.is_ephemeral:
+			if not _sim_has_costed_play(remaining, chamber_card, c.uid, sig_used_sim, p.get_signature_cost(), charge_left):
 				continue
+		# Skip wasting a +3 Blue battery from hand for a tiny 1-dmg ping unless it's a Chain starter
+		if c.def.card_type == DuelTypes.CardType.ATTACK and c.def.charge >= 3 and c.get_base_power() + next_atk_buff <= 1 and not c.def.grants_action:
+			continue
+		var dk: String = "%s_%d" % [String(c.def.id), c.overclock_stacks]
+		if seen_hand_keys.has(dk):
+			continue
+		seen_hand_keys[dk] = true
+		var keeps_act: bool = c.def.grants_action or (is_sync_avail and c.def.sync_grants_action)
+		candidates.append({
+			"kind": "play",
+			"card": c,
+			"from_chamber": false,
+			"sync": is_sync_avail,
+			"cost": eff_cost,
+			"chain": keeps_act,
+		})
 
-			if c.def.is_ephemeral:
-				if not _sim_has_costed_play(remaining, chamber_card, c.uid, sig_used_sim, p.get_signature_cost(), charge_left):
-					continue
+	if chamber_card != null:
+		var is_sync_ch: bool = _sim_has_sync(pool_pips, channeled_styles, chamber_card.def.sync_style, chamber_card.get_base_cost())
+		var eff_cost_ch: int = chamber_card.get_effective_cost(is_sync_ch, true)
+		if chamber_card.def.card_type == DuelTypes.CardType.ATTACK and atk_count == 0 and p.first_attack_tax_this_turn > 0:
+			eff_cost_ch += p.first_attack_tax_this_turn
+		if eff_cost_ch <= charge_left:
+			var keeps_act_ch: bool = chamber_card.def.grants_action or (is_sync_ch and chamber_card.def.sync_grants_action)
+			candidates.append({
+				"kind": "play",
+				"card": chamber_card,
+				"from_chamber": true,
+				"sync": is_sync_ch,
+				"cost": eff_cost_ch,
+				"chain": keeps_act_ch,
+			})
 
-			var act_val: float = _eval_sim_card_play(
-				c, from_ch, is_sync_avail, eff_cost,
-				p, opp, remaining, chamber_card,
-				tech_count, next_atk_buff, opp_shield_sim, opp_chamber_up,
-				self_hp_sim, self_shield_sim, sig_used_sim,
-				reserve_uid, opp_free_block_rem
-			)
-			var keeps_action: bool = c.def.grants_action or (is_sync_avail and c.def.sync_grants_action)
-			if sim_actions == 1 and affordable_plays >= 2:
-				if keeps_action:
-					act_val += 3.5 # Play +1 Action starters BEFORE spending last Action on a finisher!
-				else:
-					act_val -= 2.5
-			if act_val > best_act_score:
-				best_act_score = act_val
-				best_act = {
-					"kind": "play",
-					"card": c,
-					"from_chamber": from_ch,
-					"sync": is_sync_avail,
-					"cost": eff_cost,
-					"val": act_val,
-				}
+	if not sig_used_sim:
+		var sig_cost: int = p.get_signature_cost()
+		if sig_cost <= charge_left:
+			candidates.append({
+				"kind": "signature",
+				"cost": sig_cost,
+				"chain": p.hero.signature_grants_action,
+			})
 
-		if not sig_used_sim:
-			var sig_cost: int = p.get_signature_cost()
-			if sig_cost <= charge_left:
-				var sig_val: float = _eval_sim_signature(
-					p, opp, remaining, chamber_card,
-					atk_count, chan_count, next_atk_buff, opp_shield_sim, charge_left, opp_free_block_rem
-				)
-				if sim_actions == 1 and affordable_plays >= 2:
-					if p.hero.signature_grants_action:
-						# Only prioritize Signature before other plays if we can still afford a follow-up after spending sig_cost
-						# and (for Sera's Piston Jab) don't jump ahead of a +1 Action Attack that unlocks its 4-Power bonus!
-						var rem_charge: int = charge_left - sig_cost
-						var has_followup: bool = false
-						for fc: CardInstance in remaining:
-							if fc.get_base_cost() <= rem_charge:
-								has_followup = true
-								break
-						if not has_followup and chamber_card != null and chamber_card.get_base_cost() <= rem_charge:
-							has_followup = true
-						if has_followup:
-							if p.hero.signature_id == &"piston_jab" and atk_count == 0:
-								sig_val += 0.5
-							else:
-								sig_val += 2.2
-					else:
-						sig_val -= 2.5
-				if sig_val > best_act_score:
-					best_act_score = sig_val
-					best_act = {
-						"kind": "signature",
-						"cost": sig_cost,
-						"val": sig_val,
-					}
+	# Explore Chain starters first so DFS finds strong multi-card lines quickly within budget!
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ac: int = 1 if bool(a["chain"]) else 0
+		var bc: int = 1 if bool(b["chain"]) else 0
+		if ac != bc:
+			return ac > bc
+		return int(a["cost"]) < int(b["cost"])
+	)
 
-		if best_act.is_empty():
+	for cand: Dictionary in candidates:
+		if budget[0] <= 0:
 			break
+		budget[0] -= 1
 
-		var ak: String = String(best_act["kind"])
-		var spent: int = int(best_act["cost"])
+		var ak: String = String(cand["kind"])
+		var spent: int = int(cand["cost"])
+		var n_pips: Array[DuelTypes.Style] = pool_pips.duplicate()
+		var n_actions: int = maxi(0, sim_actions - 1)
+		var n_tech: int = tech_count
+		var n_atk: int = atk_count
+		var n_played: int = cards_played + 1
+		var n_buff: int = next_atk_buff
+		var n_opp_sh: int = opp_shield_sim
+		var n_opp_ch: bool = opp_chamber_up
+		var n_self_hp: int = self_hp_sim
+		var n_self_sh: int = self_shield_sim
+		var n_sig_used: bool = sig_used_sim
+		var n_chamber: CardInstance = chamber_card
+		var n_rem: Array[CardInstance] = remaining
+		var n_val: float = total_val
+		var n_dmg: int = total_attack_dmg
+		var n_free_blk: int = opp_free_block_rem
+		var n_probe: bool = first_atk_was_probe
+		var n_first: Dictionary = first_action
+
 		if ak == "play":
-			var c: CardInstance = best_act["card"] as CardInstance
-			var from_ch: bool = bool(best_act["from_chamber"])
-			var is_sync: bool = bool(best_act["sync"])
-			_sim_spend_charge(pool_pips, spent, c.def.sync_style)
-			charge_left = pool_pips.size()
-			sim_actions = maxi(0, sim_actions - 1)
-			if c.def.grants_action or (is_sync and c.def.sync_grants_action):
-				sim_actions += 1
+			var c: CardInstance = cand["card"] as CardInstance
+			var from_ch: bool = bool(cand["from_chamber"])
+			var is_sync: bool = bool(cand["sync"])
+			if depth == 0:
+				n_first = {"kind": "play", "card_uid": c.uid}
+			_sim_spend_charge(n_pips, spent, c.def.sync_style)
+			if bool(cand["chain"]):
+				n_actions += 1
 			if from_ch:
-				chamber_card = null
+				n_chamber = null
 			else:
-				remaining.erase(c)
-			actions.append({"kind": "play", "card_uid": c.uid})
+				n_rem = remaining.duplicate()
+				n_rem.erase(c)
 
 			if c.def.card_type == DuelTypes.CardType.TECHNIQUE:
-				tech_count += 1
+				n_tech += 1
 				if c.overclock_stacks > 0 and c.def.overclock_draw_on_play > 0:
-					total_val += float(c.def.overclock_draw_on_play) * 3.1
-				if c.overclock_stacks > 0 and c.def.overclock_shield_on_play > 0:
-					self_shield_sim += c.def.overclock_shield_on_play
-					total_val += float(c.def.overclock_shield_on_play) * 1.15
+					n_val += float(c.def.overclock_draw_on_play) * 3.1
 				if c.overclock_stacks > 0 and c.def.overclock_next_attack_bonus > 0:
-					next_atk_buff += c.def.overclock_next_attack_bonus
+					n_buff += c.def.overclock_next_attack_bonus
+				var oc_sh_applied_by_op: bool = false
 				for op_dict: Dictionary in c.def.ops:
 					var min_s_sim: int = int(op_dict.get("min_scrap", 0))
 					if min_s_sim > 0 and p.scrap.size() < min_s_sim:
 						continue
 					var min_m_sim: int = int(op_dict.get("min_momentum", 0))
-					if min_m_sim > 0 and (atk_count + tech_count - 1) < min_m_sim:
+					if min_m_sim > 0 and cards_played < min_m_sim:
 						continue
 					var opn: String = String(op_dict.get("op", ""))
 					match opn:
 						"exile_enemy_scrap":
 							var ex_n: int = mini(int(op_dict.get("amount", 3)), opp.scrap.size())
 							var sh_ex: int = int(op_dict.get("base_shield", 0)) + (int(op_dict.get("bonus_shield", 0)) if ex_n >= 2 else 0)
-							self_shield_sim += sh_ex
-							total_val += float(sh_ex) * 1.15 + float(ex_n) * (0.95 if opp.hero.primary_style == DuelTypes.Style.FORGE else 0.25)
+							n_self_sh += sh_ex
+							n_val += float(sh_ex) * 1.15 + float(ex_n) * (0.95 if opp.hero.primary_style == DuelTypes.Style.FORGE else 0.25)
 						"reforge_from_scrap":
 							if not p.scrap.is_empty():
-								total_val += 2.6 if p.deck.size() <= 12 else 1.9
+								n_val += 2.85 if p.deck.size() <= 12 else 2.15
+						"reclaim_scrap":
+							if not bool(op_dict.get("require_overclock", false)) or c.overclock_stacks > 0:
+								if not p.scrap.is_empty():
+									n_val += 2.6 if p.deck.size() <= 10 else 1.6
+						"tax_enemy_attack":
+							n_val += 2.2
+						"tax_enemy_signature":
+							n_val += 1.4
 						"gain_charge":
 							var gc_a: int = int(op_dict.get("amount", 1))
 							var gc_st: DuelTypes.Style = op_dict.get("style", DuelTypes.Style.COMMON) as DuelTypes.Style
 							for _gc: int in range(gc_a):
-								pool_pips.append(gc_st)
-							charge_left = pool_pips.size()
-							total_val += float(gc_a) * 0.45
+								n_pips.append(gc_st)
+							n_val += float(gc_a) * 0.45
 						"draw":
-							total_val += float(int(op_dict.get("amount", 0))) * 3.1
+							n_val += float(int(op_dict.get("amount", 0))) * 3.1
 						"buff_next_attack":
 							var b_amt: int = int(op_dict.get("amount", 0))
 							if bool(op_dict.get("add_overclock_buff", false)):
 								b_amt += c.overclock_stacks * c.def.overclock_buff_per_stack
-							next_atk_buff += b_amt
+							n_buff += b_amt
 						"shield":
 							var sh_a: int = int(op_dict.get("amount", 0))
-							self_shield_sim += sh_a
-							total_val += float(sh_a) * 1.15
+							if bool(op_dict.get("add_overclock_shield", false)) and c.overclock_stacks > 0:
+								sh_a += c.overclock_stacks * maxi(1, c.def.overclock_shield_on_play)
+								oc_sh_applied_by_op = true
+							n_self_sh += sh_a
+							n_val += float(sh_a) * 1.15
 						"heal":
 							var h_a: int = int(op_dict.get("amount", 0))
 							if bool(op_dict.get("add_overclock_buff", false)):
 								h_a += c.overclock_stacks * c.def.overclock_buff_per_stack
-							var eff_h: int = mini(p.max_hp - self_hp_sim, h_a)
-							self_hp_sim += eff_h
-							total_val += float(eff_h) * 1.35
+							var eff_h: int = mini(p.max_hp - n_self_hp, h_a)
+							n_self_hp += eff_h
+							n_val += float(eff_h) * 1.35
 						"strip_enemy_shield":
-							if opp_shield_sim > 0:
-								total_val += float(opp_shield_sim) * 1.35
-								opp_shield_sim = 0
+							if n_opp_sh > 0:
+								n_val += float(n_opp_sh) * 1.35
+								n_opp_sh = 0
 						"flush_enemy_chamber":
-							if opp_chamber_up:
-								total_val += 1.9
-								opp_chamber_up = false
+							if n_opp_ch:
+								n_val += 1.9
+								n_opp_ch = false
 						"gain_self_charge":
 							for _g: int in range(c.def.charge):
-								pool_pips.append(c.def.style)
-							charge_left = pool_pips.size()
+								n_pips.append(c.def.style)
+				if not oc_sh_applied_by_op and c.overclock_stacks > 0 and c.def.overclock_shield_on_play > 0:
+					n_self_sh += c.def.overclock_shield_on_play
+					n_val += float(c.def.overclock_shield_on_play) * 1.15
 			else:
-				var pwr: int = c.get_base_power() + next_atk_buff
-				next_atk_buff = 0
+				var had_buff: bool = (n_buff > 0)
+				var pwr: int = c.get_base_power() + n_buff
+				n_buff = 0
 				if is_sync and c.def.sync_bonus_power > 0:
 					pwr += c.def.sync_bonus_power
-				if c.def.bonus_power_if_technique_played > 0 and tech_count >= 1:
+				if c.def.bonus_power_if_technique_played > 0 and n_tech >= 1:
 					pwr += c.def.bonus_power_if_technique_played
 				if c.def.bonus_power_if_damaged_last_turn > 0 and p.took_hp_damage_since_last_turn:
 					pwr += c.def.bonus_power_if_damaged_last_turn
 				if c.def.salvage_bonus_power > 0 and p.scrap.size() >= c.def.salvage_threshold:
 					pwr += c.def.salvage_bonus_power
-				if c.def.momentum_bonus_power > 0 and (atk_count + tech_count) >= c.def.momentum_threshold:
+				if c.def.momentum_bonus_power > 0 and cards_played >= c.def.momentum_threshold:
 					pwr += c.def.momentum_bonus_power
-				if c.def.bonus_power_if_enemy_wall > 0 and (opp_shield_sim > 0 or opp.scrap.size() >= 5):
+				if c.def.bonus_power_if_enemy_wall > 0 and (n_opp_sh > 0 or opp.scrap.size() >= 5):
 					pwr += c.def.bonus_power_if_enemy_wall
 				if from_ch and c.def.chambered_bonus_power > 0:
 					if c.def.chambered_low_hp_threshold <= 0 or opp.hp <= c.def.chambered_low_hp_threshold:
 						pwr += c.def.chambered_bonus_power
 				if from_ch and c.def.chambered_shield > 0:
-					self_shield_sim += c.def.chambered_shield
-					total_val += float(c.def.chambered_shield) * 1.15
+					n_self_sh += c.def.chambered_shield
+					n_val += float(c.def.chambered_shield) * 1.15
 				if from_ch and c.def.chambered_draw > 0:
-					total_val += float(c.def.chambered_draw) * 3.1
+					n_val += float(c.def.chambered_draw) * 3.1
+				for aop: Dictionary in c.def.ops:
+					if String(aop.get("when", "")) != "on_play":
+						continue
+					if bool(aop.get("require_sync", false)) and not is_sync:
+						continue
+					match String(aop.get("op", "")):
+						"shield":
+							var sh_a2: int = int(aop.get("amount", 0))
+							if bool(aop.get("add_overclock_shield", false)) and c.overclock_stacks > 0:
+								sh_a2 += c.overclock_stacks
+							n_self_sh += sh_a2
+							n_val += float(sh_a2) * 1.15
+						"tax_enemy_attack":
+							n_val += 2.2
+						"tax_enemy_signature":
+							n_val += 1.4
 
 				var ig_sh: bool = is_sync and c.def.sync_unpreventable
-				var dmg_after_sh: int = pwr if ig_sh else maxi(0, pwr - opp_shield_sim)
+				var dmg_after_sh: int = pwr if ig_sh else maxi(0, pwr - n_opp_sh)
 				if not ig_sh:
-					opp_shield_sim = maxi(0, opp_shield_sim - pwr)
-				atk_count += 1
-				total_attack_dmg += dmg_after_sh
+					n_opp_sh = maxi(0, n_opp_sh - pwr)
 
-				# Under FaB Turn-1 Both-Refill, opponent blocks Turn 1 attacks for free up to opp_free_block_rem!
+				# Trap baiting: leading with a small unbuffed probe before a heavy follow-up against a face-down Chamber!
+				if n_opp_ch:
+					if n_atk == 0 and not had_buff and dmg_after_sh <= 3:
+						n_probe = true
+					elif n_atk >= 1 and n_probe and (dmg_after_sh >= 5 or had_buff):
+						n_val += 0.65
+						n_probe = false
+
+				n_atk += 1
+				n_dmg += dmg_after_sh
+
 				var eff_pressure_dmg: int = dmg_after_sh
-				if opp_free_block_rem > 0:
-					var absorbed: int = mini(opp_free_block_rem, dmg_after_sh)
-					opp_free_block_rem -= absorbed
+				if n_free_blk > 0:
+					var absorbed: int = mini(n_free_blk, dmg_after_sh)
+					n_free_blk -= absorbed
 					eff_pressure_dmg = dmg_after_sh - absorbed
-					# Still get small value from cycling/forcing blocks, but far less than real damage!
-					total_val += float(absorbed) * 0.25
+					n_val += float(absorbed) * 0.25
 
-				total_val += float(eff_pressure_dmg) * 1.18
+				n_val += float(eff_pressure_dmg) * 1.18
 				if eff_pressure_dmg > 0:
-					var oh_v: float = _sim_on_hit_value(c, opp, opp_chamber_up)
-					total_val += oh_v
-					# Breakpoint bonus: 4P and 7P force 2+ guard cards or leak 1 dmg + On-Hit!
+					var oh_v: float = _sim_on_hit_value(c, opp, n_opp_ch)
+					n_val += oh_v
 					if eff_pressure_dmg == 4 or eff_pressure_dmg == 7:
-						total_val += 0.55 + (0.45 if oh_v > 0.0 else 0.0)
+						n_val += 0.55 + (0.45 if oh_v > 0.0 else 0.0)
 		else:
-			_sim_spend_charge(pool_pips, spent, DuelTypes.Style.COMMON)
-			charge_left = pool_pips.size()
-			sim_actions = maxi(0, sim_actions - 1)
+			if depth == 0:
+				n_first = {"kind": "signature"}
+			_sim_spend_charge(n_pips, spent, DuelTypes.Style.COMMON)
 			if p.hero.signature_grants_action:
-				sim_actions += 1
-			sig_used_sim = true
-			actions.append({"kind": "signature"})
-			var spwr: int = p.hero.signature_power + next_atk_buff
-			next_atk_buff = 0
+				n_actions += 1
+			n_sig_used = true
+			var sig_had_buff: bool = (n_buff > 0)
+			var spwr: int = p.hero.signature_power + n_buff
+			n_buff = 0
 			match p.hero.signature_id:
 				&"piston_jab":
-					if atk_count >= 1:
+					if n_atk >= 1:
 						spwr += 1
 				&"arcane_volley":
 					spwr = mini(2, p.hero.signature_power + chan_count) + (spwr - p.hero.signature_power)
@@ -624,56 +751,54 @@ static func _simulate_turn_line(
 				&"static_verdict":
 					spwr += p.signature_bonus_power
 					if p.signature_bonus_power < 2:
-						total_val += 1.4
+						n_val += 1.4
 				&"anvil_breaker":
 					if p.scrap.size() >= 7:
 						spwr += 1
 				&"chrono_snap":
-					if (atk_count + tech_count) >= 3:
+					if cards_played >= 3:
 						spwr += 2
-			var sdmg: int = maxi(0, spwr - opp_shield_sim)
-			opp_shield_sim = maxi(0, opp_shield_sim - spwr)
-			atk_count += 1
-			total_attack_dmg += sdmg
+			var sdmg: int = maxi(0, spwr - n_opp_sh)
+			n_opp_sh = maxi(0, n_opp_sh - spwr)
+			if n_opp_ch:
+				if n_atk == 0 and not sig_had_buff and sdmg <= 3:
+					n_probe = true
+				elif n_atk >= 1 and n_probe and (sdmg >= 4 or sig_had_buff):
+					n_val += 0.65
+					n_probe = false
+			n_atk += 1
+			n_dmg += sdmg
 			var eff_sdmg: int = sdmg
-			if opp_free_block_rem > 0:
-				var sab: int = mini(opp_free_block_rem, sdmg)
-				opp_free_block_rem -= sab
+			if n_free_blk > 0:
+				var sab: int = mini(n_free_blk, sdmg)
+				n_free_blk -= sab
 				eff_sdmg = sdmg - sab
-				total_val += float(sab) * 0.25
-			total_val += float(eff_sdmg) * 1.22
+				n_val += float(sab) * 0.25
+			n_val += float(eff_sdmg) * 1.22
 			if eff_sdmg == 4:
-				total_val += 0.50
+				n_val += 0.50
 			if p.hero.signature_id == &"flicker_cut" and eff_sdmg > 0:
-				next_atk_buff += 1
+				n_buff += 1
 				if p.hero.signature_flicker_peek:
-					total_val += 2.2
+					n_val += 2.2
 
-	if actions.is_empty():
-		return {"score": -999.0, "first_action": {"kind": "end_turn"}}
-
-	if next_atk_buff > 0:
-		total_val -= float(next_atk_buff) * 0.9
-
-	var opp_max_guard: int = opp.hand.size() * 3 + (3 if opp.chamber != null else 0)
-	if not t1_free_opp_block and total_attack_dmg >= opp.hp + opp_max_guard:
-		total_val += 120.0
-	elif not t1_free_opp_block and total_attack_dmg >= opp.hp + opp.hand.size() * 2:
-		total_val += 4.5
-
-	# End-of-turn Chamber setup + intentional Hold/IP card value + wasted Charge penalty
-	total_val += _score_end_turn_reserve(p, remaining, chamber_card, charge_left)
-
-	if used_ephemeral_pitch:
-		total_val -= 1.65
-	if p.chamber != null and chamber_card == null:
-		total_val -= 1.2
-
-	var first_act: Dictionary = {"kind": "channel", "card_uid": ordered_pitches[0].uid} if not ordered_pitches.is_empty() else actions[0]
-	return {
-		"score": total_val,
-		"first_action": first_act,
-	}
+		_dfs_turn_seq(
+			p, opp,
+			n_rem, n_chamber,
+			n_pips, channeled_styles,
+			n_actions,
+			n_tech, n_atk, n_played, chan_count,
+			n_buff, n_opp_sh, n_opp_ch,
+			n_self_hp, n_self_sh,
+			n_sig_used,
+			n_val, n_dmg,
+			n_free_blk, t1_free_opp_block, opp_max_guard,
+			n_probe,
+			depth + 1,
+			n_first,
+			best_res,
+			budget
+		)
 
 
 static func _eval_sim_card_play(
@@ -937,9 +1062,16 @@ static func _score_end_turn_reserve(
 		score += best_rv
 		virtual_chamber = best_rc
 
-	# 2. Intentional Hold ("IP") discipline:
+	# 2. Intentional Hold ("IP") discipline + Cycle-2 Overclock Lookahead:
 	# Credit holding genuinely above-average cards AND coherent Battery + Payoff pairs for next turn!
 	var low_hp: bool = (p.hp <= 9)
+	var upcoming_oc_bomb: bool = false
+	var look_n: int = mini(4, p.deck.size())
+	for di: int in range(look_n):
+		var dc: CardInstance = p.deck[di]
+		if dc.overclock_stacks > 0 and dc.get_base_cost() >= 2 and p.known_bottom_uids.has(dc.uid):
+			upcoming_oc_bomb = true
+			break
 	for rc: CardInstance in remaining:
 		if rc.uid == chambered_uid:
 			continue
@@ -951,7 +1083,9 @@ static func _score_end_turn_reserve(
 			if rc.overclock_stacks > 0:
 				hold_edge += 0.85 * float(rc.overclock_stacks)
 			if rc.def.charge >= 3:
-				hold_edge += 0.65
+				hold_edge += 0.65 + (0.55 if upcoming_oc_bomb else 0.0)
+			elif upcoming_oc_bomb and rc.def.charge >= 2:
+				hold_edge += 0.35
 			if low_hp and rc.def.guard >= 3:
 				hold_edge += 0.55
 			score += hold_edge

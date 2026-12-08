@@ -287,7 +287,7 @@ func test_overclock_sync_chamber_undo_and_concede() -> bool:
 	# Verify Kade's Flicker Cut is absorbed by enemy Shield (no longer Ignores Shield)
 	var eng_pierce := DuelEngine.new()
 	eng_pierce.start_match(&"kade", &"lyra", 302, 0)
-	eng_pierce.players[0].charge_pips = [DuelTypes.Style.SHADOW]
+	eng_pierce.players[0].charge_pips = [DuelTypes.Style.SHADOW, DuelTypes.Style.SHADOW]
 	eng_pierce.players[1].shield = 2
 	check(eng_pierce.activate_signature(0), "kade_activates_flicker_cut")
 	check(eng_pierce.submit_guard(1, [], false), "lyra_absorbs_flicker_cut_with_shield_2")
