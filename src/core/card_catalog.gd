@@ -436,10 +436,10 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"counter_grapple", "Counter-Grapple", DuelTypes.Style.BRAWL, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 1, "Gain Shield 1.\nCounter: +1 Guard & Flush Chamber."
+		0, 0, 2, 1, "Gain Shield 1.\nCounter: +1 Guard & Enemy Sig +1 Cost."
 	)
 	c.chamber_counter_extra_guard = 1
-	c.chamber_counter_flush_chamber = true
+	c.chamber_counter_tax_sig = 1
 	c.ops = [{"when": "on_play", "op": "shield", "amount": 1}]
 
 	c = _make_card(
@@ -499,7 +499,7 @@ static func _register_common_cards() -> void:
 
 	c = _make_card(
 		&"street_jab", "Street Jab", DuelTypes.Style.COMMON, DuelTypes.CardType.ATTACK,
-		0, 2, 2, 1, "On-Hit: Your next Attack this turn gets +1 Power."
+		0, 1, 2, 1, "On-Hit: Your next Attack this turn gets +1 Power."
 	)
 	c.ops = [{"when": "on_hit", "op": "buff_next_attack", "amount": 1}]
 
@@ -565,20 +565,18 @@ static func _register_null_cards() -> void:
 
 	c = _make_card(
 		&"signal_jam", "Signal Jam", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 1.\nEnemy's first Attack next turn costs +1 Charge."
+		0, 0, 3, 1, "Gain Shield 2.\nEnemy's first Attack next turn costs +1 Charge."
 	)
 	c.ops = [
-		{"when": "on_play", "op": "shield", "amount": 1},
+		{"when": "on_play", "op": "shield", "amount": 2},
 		{"when": "on_play", "op": "tax_enemy_attack", "amount": 1},
 	]
 
 	c = _make_card(
-		&"static_intercept", "Static Intercept", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 2, "Gain Shield 1.\nCounter: +1 Guard & Draw 1 card."
+		&"static_intercept", "Static Intercept", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.ATTACK,
+		0, 2, 2, 2, "Counter: Draw 1 card."
 	)
-	c.chamber_counter_extra_guard = 1
 	c.chamber_counter_draw = 1
-	c.ops = [{"when": "on_play", "op": "shield", "amount": 1}]
 
 	c = _make_card(
 		&"system_purge", "System Purge", DuelTypes.Style.NULL_STYLE, DuelTypes.CardType.TECHNIQUE,
@@ -661,7 +659,7 @@ static func _register_expansion_cards() -> void:
 	# HEX (+2)
 	c = _make_card(
 		&"prism_lash", "Prism Lash", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
-		1, 3, 3, 1, "Sync [Hex]: Gain Shield 1."
+		1, 4, 3, 1, "Sync [Hex]: Gain Shield 1."
 	)
 	c.grants_action = true
 	c.sync_style = DuelTypes.Style.HEX
@@ -820,19 +818,18 @@ static func _register_expansion_cards() -> void:
 
 	# SHADOW (+5 -> 19 total)
 	c = _make_card(
-		&"phantom_step", "Phantom Step", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 3, "Next Attack +1 Power.\nCounter: Draw 1 card."
+		&"phantom_step", "Phantom Step", DuelTypes.Style.SHADOW, DuelTypes.CardType.ATTACK,
+		0, 2, 2, 2, "Counter: Draw 1 card."
 	)
 	c.chamber_counter_draw = 1
-	c.ops = [{"when": "on_play", "op": "buff_next_attack", "amount": 1}]
 
 	c = _make_card(
 		&"wire_snare", "Wire Snare", DuelTypes.Style.SHADOW, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 1, "Gain Shield 2. Enemy's first Attack next turn costs +1.\nCounter: Flush enemy Chamber."
+		0, 0, 3, 1, "Gain Shield 1. Enemy's 1st Attack +1 Cost.\nCounter: Enemy Sig +1 Cost."
 	)
-	c.chamber_counter_flush_chamber = true
+	c.chamber_counter_tax_sig = 1
 	c.ops = [
-		{"when": "on_play", "op": "shield", "amount": 2},
+		{"when": "on_play", "op": "shield", "amount": 1},
 		{"when": "on_play", "op": "tax_enemy_attack", "amount": 1},
 	]
 
@@ -1122,7 +1119,7 @@ static func _register_pulse_cards() -> void:
 
 	c = _make_card(
 		&"chrono_step", "Chrono Step", DuelTypes.Style.PULSE, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 2, 3, "Gain Shield 1. Momentum 2: Draw 1."
+		0, 0, 2, 2, "Gain Shield 1. Momentum 2: Draw 1."
 	)
 	c.grants_action = true
 	c.ops = [
@@ -1157,11 +1154,11 @@ static func _register_pulse_cards() -> void:
 
 	c = _make_card(
 		&"rewind_ward", "Rewind Ward", DuelTypes.Style.PULSE, DuelTypes.CardType.TECHNIQUE,
-		0, 0, 3, 2, "Gain Shield 2. Counter: Draw 1."
+		0, 0, 2, 2, "Gain Shield 1. Counter: Draw 1."
 	)
 	c.grants_action = true
 	c.chamber_counter_draw = 1
-	c.ops = [{"when": "on_play", "op": "shield", "amount": 2}]
+	c.ops = [{"when": "on_play", "op": "shield", "amount": 1}]
 
 	c = _make_card(
 		&"cadence_slash", "Cadence Slash", DuelTypes.Style.PULSE, DuelTypes.CardType.ATTACK,

@@ -30,8 +30,9 @@ description: Card design, power-curve, terminology, visual hierarchy, and Syndic
   - Never print a card whose un-Overclocked `on_play` effect simply gains less Charge than Channeling that same card (e.g., do not put `Gain +1 Charge` on a `+2`/`+3` Channel card without a distinct non-Charge effect). Playing a card must always do something meaningfully different from Channeling it.
 
 ## 2. Counter & Interaction Rules
-- **No Direct HP Damage on Counter:** Counter triggers are unpreventable by the attacker and must **never** deal direct HP damage.
-- **Approved Counter Payoffs:** Extra Guard (`+1`/`+2 Guard`), telegraphed next-turn riposte (`Next Attack +1/+2 Power` via `pending_next_attack_bonus_power`), disruption (`Flush enemy Chamber`), or tempo tax (`Enemy Signature costs +1 next turn`).
+- **No Direct HP Damage or Flush Chamber on Counter:** Counter triggers are unpreventable by the attacker and must **never** deal direct HP damage or **Flush enemy Chamber** (non-interactable blowout).
+- **Draw-1 Counter Tax:** Any card with `Counter: Draw 1` must carry **`2 Guard`** (no `+1 Guard` bonus) and a deliberately weak non-Counter play mode (e.g., `0 Cost, 2 Power, 2 Guard` Attack or `0 Cost, Gain Shield 1`).
+- **Approved Counter Payoffs:** Extra Guard (`+1`/`+2 Guard`), telegraphed next-turn riposte (`Next Attack +1/+2 Power` via `pending_next_attack_bonus_power`), card draw (`Draw 1`, subject to the Draw-1 Counter Tax), or tempo tax (`Enemy Signature costs +1 next turn`).
 - **Chamber & Flush Restrictions:** Ephemeral tokens (e.g., *Surge Cell*) cannot be Chambered. Players cannot Channel directly from Chamber. **Flushing** moves a Chambered card to the bottom of its deck and **never** triggers `Overclock` (only **Channeling** triggers `Overclock`).
 
 ## 3. Uniqueness & Name-to-Effect Flavor
