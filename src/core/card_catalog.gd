@@ -418,7 +418,7 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"bloodied_knuckles", "Bloodied Knuckles", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		0, 2, 2, 1, "Revenge: +2 Power if hurt last turn."
+		0, 2, 2, 1, "Revenge: +2 Power."
 	)
 	c.bonus_power_if_damaged_last_turn = 2
 
@@ -802,7 +802,7 @@ static func _register_expansion_cards() -> void:
 
 	c = _make_card(
 		&"cinder_uppercut", "Cinder Uppercut", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		1, 2, 2, 2, "Revenge: +2 Power if hurt last turn."
+		1, 2, 2, 2, "Revenge: +2 Power."
 	)
 	c.grants_action = true
 	c.bonus_power_if_damaged_last_turn = 2
@@ -1343,7 +1343,7 @@ static func _register_heroes() -> void:
 	vane.signature_cost = 2
 	vane.signature_power = 3
 	vane.signature_grants_action = false
-	vane.signature_text = "Cost 2: 3 Power Attack (Revenge: 4 Power if you took HP damage last turn)."
+	vane.signature_text = "Cost 2: 3 Power Attack (Revenge: 4 Power)."
 	vane.archetype = "Revenge Brawler"
 	vane.difficulty = "High-Risk Aggro"
 	vane.lore = "Undefeated champion of the Ashpit underground rings, Vane refuses to wear hex-plating—believing a scar is the best fuel for a knockout. When rivals draw first blood, he grins, bites down, and swings back twice as hard."
@@ -1442,10 +1442,10 @@ static func _register_heroes() -> void:
 	nyx.portrait_path = "res://assets/art/heroes/nyx.png"
 	nyx.signature_id = &"chrono_snap"
 	nyx.signature_name = "Chrono Snap"
-	nyx.signature_cost = 1
-	nyx.signature_power = 1
-	nyx.signature_grants_action = true
-	nyx.signature_text = "⚡ Chain · Cost 1: 1 Power Attack (Momentum 1: 2 Power)."
+	nyx.signature_cost = 2
+	nyx.signature_power = 2
+	nyx.signature_grants_action = false
+	nyx.signature_text = "Cost 2: 2 Power Attack (Momentum 3: 4 Power)."
 	nyx.archetype = "Storm Combo"
 	nyx.difficulty = "Combo & Sequencing"
 	nyx.lore = "A velvet-tongued chronomancer who deals in stolen seconds across the Spire's black markets, Nyx bends turn cadence to her will. She spends quiet turns stacking her deck's bottom layer, then cashes in a flurry of chained strikes before rivals can react."

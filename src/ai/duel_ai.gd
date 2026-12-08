@@ -629,8 +629,8 @@ static func _simulate_turn_line(
 					if p.scrap.size() >= 7:
 						spwr += 1
 				&"chrono_snap":
-					if (atk_count + tech_count) >= 1:
-						spwr += 1
+					if (atk_count + tech_count) >= 3:
+						spwr += 2
 			var sdmg: int = maxi(0, spwr - opp_shield_sim)
 			opp_shield_sim = maxi(0, opp_shield_sim - spwr)
 			atk_count += 1
@@ -850,8 +850,8 @@ static func _eval_sim_signature(
 			if p.scrap.size() >= 7:
 				spwr += 1
 		&"chrono_snap":
-			if (p.cards_played_this_turn + atk_count) >= 1:
-				spwr += 1
+			if (p.cards_played_this_turn + atk_count) >= 3:
+				spwr += 2
 	var sdmg: int = maxi(0, spwr - opp_shield_sim)
 	var val: float = float(sdmg) * (0.25 if (opp_free_block_rem > 0 and sdmg <= opp_free_block_rem) else 1.22)
 	if p.hero.signature_id == &"static_verdict":

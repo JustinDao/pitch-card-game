@@ -152,9 +152,11 @@ static func format_syndicate_bbcode(raw_text: String, icon_px: int = 13, break_b
 		["Salvage 4:", "fde047"],
 		["Salvage 5:", "fde047"],
 		["Salvage 6:", "fde047"],
+		["Salvage 7:", "fde047"],
 		["Salvage 8:", "fde047"],
 		["Momentum 1:", "f472b6"],
 		["Momentum 2:", "f472b6"],
+		["Momentum 3:", "f472b6"],
 		["Momentum 3:", "f472b6"],
 		["Reforge", "fde047"],
 		["Ephemeral:", "cbd5e1"],
@@ -308,10 +310,63 @@ static func get_card_keyword_reminders(def: CardDef) -> Array[Dictionary]:
 	return out
 
 
+static func get_hero_signature_keyword_reminders(h: HeroDef) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if h == null:
+		return out
+	var txt: String = h.signature_text
+	if h.signature_grants_action or txt.contains("Chain"):
+		out.append({
+			"title": "⚡ Chain",
+			"color": Color("#6ee7b7"),
+			"body": "Gain +1 Action after this Signature resolves.",
+		})
+	if txt.contains("On-Hit:"):
+		out.append({
+			"title": "On-Hit",
+			"color": Color("#fdba74"),
+			"body": "Triggers if this Attack deals at least 1 unblocked damage to the rival Hero.",
+		})
+	if txt.contains("Revenge:"):
+		out.append({
+			"title": "Revenge",
+			"color": Color("#fda4af"),
+			"body": "Active if you lost HP on your rival's last turn.",
+		})
+	if txt.contains("Salvage "):
+		out.append({
+			"title": "Salvage N",
+			"color": Color("#fde047"),
+			"body": "Active when you have at least N cards in your Scrap pile.",
+		})
+	if txt.contains("Momentum "):
+		out.append({
+			"title": "Momentum N",
+			"color": Color("#f472b6"),
+			"body": "Active if you have already played at least N cards earlier this turn.",
+		})
+	if txt.contains("Channeled"):
+		out.append({
+			"title": "Channel",
+			"color": Color("#38bdf8"),
+			"body": "Spend a card from hand for its Charge pips; Channeled cards cycle to the bottom of your Deck at end of turn.",
+		})
+	return out
+
+
+static func build_hero_signature_reminder_panel(h: HeroDef) -> PanelContainer:
+	if h == null:
+		return null
+	return _build_reminders_panel_from_list(get_hero_signature_keyword_reminders(h))
+
+
 static func build_keyword_reminder_panel(def: CardDef) -> PanelContainer:
 	if def == null:
 		return null
-	var reminders: Array[Dictionary] = get_card_keyword_reminders(def)
+	return _build_reminders_panel_from_list(get_card_keyword_reminders(def))
+
+
+static func _build_reminders_panel_from_list(reminders: Array[Dictionary]) -> PanelContainer:
 	if reminders.is_empty():
 		return null
 

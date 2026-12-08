@@ -11,6 +11,7 @@ var AI_IDX: int = 1
 var is_online_match: bool = false
 var is_tutorial_match: bool = false
 var tutorial_stage: int = 0
+var _tutorial_surge_cell_granted: bool = false
 var tutorial_overlay: TutorialOverlay
 var net_mgr: DuelNetwork
 var engine: DuelEngine = DuelEngine.new()
@@ -366,6 +367,7 @@ func start_selected_match(
 	is_online_match = false
 	is_tutorial_match = false
 	tutorial_stage = 0
+	_tutorial_surge_cell_granted = false
 	if tutorial_overlay != null:
 		tutorial_overlay.hide_overlay()
 	HUMAN_IDX = 0
@@ -443,6 +445,7 @@ func start_online_match(cfg: Dictionary) -> void:
 	is_online_match = true
 	is_tutorial_match = false
 	tutorial_stage = 0
+	_tutorial_surge_cell_granted = false
 	if tutorial_overlay != null:
 		tutorial_overlay.hide_overlay()
 	HUMAN_IDX = clampi(net_mgr.local_seat if net_mgr != null else 0, 0, 1)
@@ -516,6 +519,7 @@ func start_tutorial_match() -> void:
 	_leave_online_room_if_active()
 	is_tutorial_match = true
 	tutorial_stage = 0
+	_tutorial_surge_cell_granted = false
 	HUMAN_IDX = 0
 	AI_IDX = 1
 	human_hero_id = &"sera"
@@ -573,6 +577,7 @@ func start_tutorial_match() -> void:
 func exit_tutorial() -> void:
 	is_tutorial_match = false
 	tutorial_stage = 0
+	_tutorial_surge_cell_granted = false
 	if tutorial_overlay != null:
 		tutorial_overlay.hide_overlay()
 	show_splash_menu()
@@ -604,7 +609,7 @@ func _refresh_tutorial_overlay() -> void:
 	var human: PlayerState = engine.players[HUMAN_IDX]
 
 	# Step 6: Defending against Kade's 5-Power attack with Multi-Card Guard!
-	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX and tutorial_stage < 7:
+	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX and tutorial_stage < 8:
 		tutorial_stage = maxi(tutorial_stage, 5)
 		var atk_pwr: int = int(engine.combat_ctx.get("attack_power", 5))
 		var sel_guard: int = _compute_selected_guard_total(human)
@@ -615,7 +620,7 @@ func _refresh_tutorial_overlay() -> void:
 			var g_name: String = g_cw.card.def.display_name if g_cw != null and g_cw.card != null else "a card"
 			var g_val: int = g_cw.card.def.guard if g_cw != null and g_cw.card != null else 3
 			tutorial_overlay.show_step(
-				"STEP 6 / 7",
+				"STEP 6 / 8",
 				"DEFEND WITH GUARD",
 				"Kade is attacking for %d Power! Most cards have a blue Guard value in the bottom-right. Click %s (%d Guard) to block part of the hit." % [atk_pwr, g_name, g_val],
 				g_cw,
@@ -636,7 +641,7 @@ func _refresh_tutorial_overlay() -> void:
 			var g2_name: String = g2_cw.card.def.display_name if g2_cw != null and g2_cw.card != null else "another card"
 			var g2_val: int = g2_cw.card.def.guard if g2_cw != null and g2_cw.card != null else 3
 			tutorial_overlay.show_step(
-				"STEP 6 / 7",
+				"STEP 6 / 8",
 				"MULTI-CARD GUARD",
 				"You can block with more than 1 card! Click %s (%d Guard) too — together they reach %d Guard and block all %d damage." % [g2_name, g2_val, sel_guard + g2_val, atk_pwr],
 				g2_cw,
@@ -645,7 +650,7 @@ func _refresh_tutorial_overlay() -> void:
 		else:
 			var confirm_b := arena_action_row.find_child("ConfirmGuardBtn", true, false) as Control
 			tutorial_overlay.show_step(
-				"STEP 6 / 7",
+				"STEP 6 / 8",
 				"CONFIRM YOUR GUARD",
 				"Full block! Cards used to Guard go to your Scrap pile (not your deck), protecting your HP. Click Guard to commit your defense.",
 				confirm_b,
@@ -665,7 +670,7 @@ func _refresh_tutorial_overlay() -> void:
 		if ch_cw == null:
 			ch_cw = _get_first_hand_card_widget()
 		tutorial_overlay.show_step(
-			"STEP 5 / 7",
+			"STEP 5 / 8",
 			"STASH A CARD IN CHAMBER",
 			"At end of turn, you may place 1 card face-down in your Chamber (a 1-card reserve slot you can play or Guard with later). Click Haymaker to Chamber it — its Chambered bonus gives +2 Power!",
 			ch_cw,
@@ -673,8 +678,8 @@ func _refresh_tutorial_overlay() -> void:
 		)
 		return
 
-	# Free-play phase once all 7 core mechanics have been taught
-	if tutorial_stage >= 7:
+	# Free-play phase once all 8 core mechanics have been taught
+	if tutorial_stage >= 8:
 		tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Kade to finish.")
 		return
 
@@ -684,7 +689,7 @@ func _refresh_tutorial_overlay() -> void:
 			tutorial_stage = 0
 			var cap_cw: CardWidget = _find_hand_card_widget(&"arc_capacitor")
 			tutorial_overlay.show_step(
-				"STEP 1 / 7",
+				"STEP 1 / 8",
 				"ACTIONS & +1 ACTION",
 				"You get 1 Action per turn. Playing a card normally spends it, but cards marked ⚡ Chain (some Techniques and some Attacks) refund your Action so you can chain combos! Click Arc Capacitor (0 Cost) to buff your next Attack (+1 Power).",
 				cap_cw,
@@ -697,7 +702,7 @@ func _refresh_tutorial_overlay() -> void:
 			var v_cw: CardWidget = _find_hand_card_widget(&"volt_uppercut")
 			var ch_btn: Control = v_cw.find_child("ChannelBtn", true, false) as Control if v_cw != null else null
 			tutorial_overlay.show_step(
-				"STEP 2 / 7",
+				"STEP 2 / 8",
 				"CHANNEL FOR CHARGE",
 				"To pay for cards that cost Charge, you can Channel any card in hand. Click Chan +3 on Volt Uppercut — Channeled cards cycle to the bottom of your deck, and cards with Overclock get permanently stronger when they return!",
 				ch_btn if ch_btn != null else v_cw,
@@ -709,7 +714,7 @@ func _refresh_tutorial_overlay() -> void:
 			tutorial_stage = 2
 			var slam_cw: CardWidget = _find_hand_card_widget(&"core_slam")
 			tutorial_overlay.show_step(
-				"STEP 3 / 7",
+				"STEP 3 / 8",
 				"ATTACK & STYLE SYNC",
 				"Cards have a Syndicate Style (like Hex or Brawl). Sync [Hex] activates a bonus whenever you Channeled a Hex card this turn — cutting Core Slam's cost from 3 to 2! Click Core Slam to strike for 8 Power.",
 				slam_cw,
@@ -719,7 +724,7 @@ func _refresh_tutorial_overlay() -> void:
 
 		tutorial_stage = 3
 		tutorial_overlay.show_step(
-			"STEP 4 / 7",
+			"STEP 4 / 8",
 			"END YOUR TURN & CYCLE",
 			"You're out of Actions! Click End Turn — Channeled cards stack to the bottom of your deck (tracked under YOUR CYCLE on the right) and you draw back up to 4 cards.",
 			end_turn_btn,
@@ -727,13 +732,31 @@ func _refresh_tutorial_overlay() -> void:
 		)
 		return
 
-	# Turn 3 (Player's 2nd turn): Teach Hero Signature, then take training wheels off!
+	# Turn 3 (Player's 2nd turn): Teach Going-2nd Surge Cell, then Hero Signature, then take training wheels off!
 	if engine.turn_number >= 3 and engine.phase == DuelTypes.TurnPhase.MAIN:
+		if not _tutorial_surge_cell_granted:
+			_tutorial_surge_cell_granted = true
+			engine.grant_tutorial_surge_cell(HUMAN_IDX)
+			return
+
+		var sc_cw: CardWidget = _find_hand_card_widget(&"surge_cell")
+		if sc_cw != null and tutorial_stage < 7:
+			tutorial_stage = 6
+			var sc_btn: Control = sc_cw.find_child("ChannelBtn", true, false) as Control
+			tutorial_overlay.show_step(
+				"STEP 7 / 8",
+				"GOING 2ND: SURGE CELL",
+				"In normal matches, whoever goes 2nd starts with a bonus Surge Cell — a one-use Ephemeral card you can Guard (4) with or Channel (+1 Charge) before it vanishes (cannot be Chambered). Click Chan +1 on Surge Cell to try it!",
+				sc_btn if sc_btn != null else sc_cw,
+				true
+			)
+			return
+
 		if human.signature_used_this_turn:
-			tutorial_stage = 7
+			tutorial_stage = 8
 			tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Kade to finish.")
 			return
-		tutorial_stage = 6
+		tutorial_stage = 7
 		if human.total_charge() < human.hero.signature_cost:
 			var r_cw: CardWidget = _find_hand_card_widget(&"reactor_vent")
 			if r_cw == null:
@@ -750,7 +773,7 @@ func _refresh_tutorial_overlay() -> void:
 			var r_name: String = r_cw.card.def.display_name if r_cw != null and r_cw.card != null else "a card"
 			var r_chg: int = r_cw.card.def.charge if r_cw != null and r_cw.card != null else 1
 			tutorial_overlay.show_step(
-				"STEP 7 / 7",
+				"STEP 8 / 8",
 				"POWER YOUR SIGNATURE",
 				"Every Hero has a Signature — a special attack you can use once per turn without spending a card from hand. Click Chan +%d on %s to get Charge for Sera's Piston Jab!" % [r_chg, r_name],
 				r_btn if r_btn != null else r_cw,
@@ -758,7 +781,7 @@ func _refresh_tutorial_overlay() -> void:
 			)
 		else:
 			tutorial_overlay.show_step(
-				"STEP 7 / 7",
+				"STEP 8 / 8",
 				"UNLEASH YOUR SIGNATURE",
 				"Click Signature to fire Piston Jab (3 Power) directly from your Hero! After this, the training wheels come off — use Channel, Sync, Guard, and Chamber to defeat Kade.",
 				sig_btn,
@@ -5072,6 +5095,7 @@ func _leave_online_room_if_active() -> void:
 	is_online_match = false
 	is_tutorial_match = false
 	tutorial_stage = 0
+	_tutorial_surge_cell_granted = false
 	if tutorial_overlay != null:
 		tutorial_overlay.hide_overlay()
 	HUMAN_IDX = 0

@@ -248,7 +248,11 @@ func _refresh_hub() -> void:
 	for h: HeroDef in CardCatalog.get_all_heroes():
 		var hp := PanelContainer.new()
 		hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hp.mouse_filter = Control.MOUSE_FILTER_PASS
 		hp.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#171f33"), h.accent_color, 2, 10, 12))
+		var h_hover: HeroDef = h
+		hp.mouse_entered.connect(func() -> void: _show_hero_sig_tip(h_hover, hp))
+		hp.mouse_exited.connect(func() -> void: _hide_keyword_tip(hp))
 		hub_hero_grid.add_child(hp)
 
 		var row := HBoxContainer.new()
@@ -1051,16 +1055,30 @@ static func _eval_numeric_cmp(actual: int, op: String, val_str: String) -> bool:
 		_: return false
 
 
+func _show_hero_sig_tip(h: HeroDef, anchor: Control) -> void:
+	if _keyword_tip_host == null or h == null or anchor == null:
+		return
+	var rem_p: PanelContainer = DuelIcon.build_hero_signature_reminder_panel(h)
+	if rem_p == null:
+		_hide_keyword_tip()
+		return
+	_present_tip_panel(rem_p, anchor)
+
+
 func _show_keyword_tip(cdef: CardDef, anchor: Control) -> void:
 	if _keyword_tip_host == null or cdef == null or anchor == null:
 		return
-	for ch: Node in _keyword_tip_host.get_children():
-		_keyword_tip_host.remove_child(ch)
-		ch.queue_free()
 	var rem_p: PanelContainer = DuelIcon.build_keyword_reminder_panel(cdef)
 	if rem_p == null:
 		_hide_keyword_tip()
 		return
+	_present_tip_panel(rem_p, anchor)
+
+
+func _present_tip_panel(rem_p: PanelContainer, anchor: Control) -> void:
+	for ch: Node in _keyword_tip_host.get_children():
+		_keyword_tip_host.remove_child(ch)
+		ch.queue_free()
 	_keyword_tip_host.add_child(rem_p)
 	var min_sz: Vector2 = rem_p.get_combined_minimum_size()
 	var tip_sz := Vector2(maxf(248.0, min_sz.x), maxf(64.0, min_sz.y))

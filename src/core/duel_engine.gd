@@ -163,6 +163,21 @@ func start_tutorial_match() -> void:
 	state_changed.emit()
 
 
+func grant_tutorial_surge_cell(player_idx: int) -> CardInstance:
+	if player_idx < 0 or player_idx >= players.size():
+		return null
+	var coin_def: CardDef = CardCatalog.get_card_def(&"surge_cell")
+	if coin_def == null:
+		return null
+	var coin_inst := CardInstance.new(1 + all_cards.size(), coin_def, player_idx)
+	coin_inst.zone = DuelTypes.Zone.HAND
+	players[player_idx].hand.append(coin_inst)
+	all_cards.append(coin_inst)
+	_log("Tutorial: %s receives a practice Surge Cell." % players[player_idx].hero.display_name)
+	state_changed.emit()
+	return coin_inst
+
+
 func get_priority_player() -> int:
 	if phase == DuelTypes.TurnPhase.COMBAT_GUARD:
 		return 1 - active_player
@@ -439,8 +454,8 @@ func activate_signature(player_idx: int) -> bool:
 			if p.scrap.size() >= 7:
 				atk_power += 1
 		&"chrono_snap":
-			if p.cards_played_this_turn >= 1:
-				atk_power += 1
+			if p.cards_played_this_turn >= 3:
+				atk_power += 2
 	if p.next_attack_bonus_power > 0:
 		atk_power += p.next_attack_bonus_power
 		p.next_attack_bonus_power = 0

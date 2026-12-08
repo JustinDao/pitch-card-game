@@ -12,6 +12,8 @@ var roster_vbox: VBoxContainer
 var detail_panel: PanelContainer
 var detail_vbox: VBoxContainer
 var _roster_btns: Dictionary = {} # StringName -> PanelContainer
+var _keyword_tip_host: Control = null
+var _keyword_tip_source: Control = null
 
 
 func _ready() -> void:
@@ -27,6 +29,7 @@ func open_screen(initial_hero_id: StringName = &"") -> void:
 		var all_h: Array[HeroDef] = CardCatalog.get_all_heroes()
 		if not all_h.is_empty():
 			selected_hero_id = all_h[0].id
+	_hide_keyword_tip()
 	_refresh_roster()
 	_refresh_detail()
 	focus_default()
@@ -66,7 +69,10 @@ func _build_ui() -> void:
 	back_btn.custom_minimum_size = Vector2(142, 42)
 	back_btn.add_theme_font_size_override("font_size", 15)
 	DuelTheme.style_action_button(back_btn, &"neutral", false, 10, 14, 6)
-	back_btn.pressed.connect(func() -> void: back_to_menu_requested.emit())
+	back_btn.pressed.connect(func() -> void:
+		_hide_keyword_tip()
+		back_to_menu_requested.emit()
+	)
 	top_bar.add_child(back_btn)
 
 	var title_lbl := Label.new()
@@ -126,6 +132,13 @@ func _build_ui() -> void:
 	detail_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_vbox.add_theme_constant_override("separation", 16)
 	detail_scroll.add_child(detail_vbox)
+
+	# Floating keyword reminder tooltip layer (mirrors Deckbuilder & DuelScreen)
+	_keyword_tip_host = Control.new()
+	_keyword_tip_host.visible = false
+	_keyword_tip_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_keyword_tip_host.z_index = 95
+	add_child(_keyword_tip_host)
 
 	CardCatalog.ensure_initialized()
 	_refresh_roster()
@@ -212,6 +225,7 @@ func _refresh_roster() -> void:
 			if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 				selected_hero_id = hid
 				DuelAudio.play(&"ui_click", 0.0, 0.04)
+				_hide_keyword_tip()
 				_refresh_roster()
 				_refresh_detail()
 		)
@@ -318,19 +332,22 @@ func _refresh_detail() -> void:
 	play_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bio_row.add_child(play_box)
 
-	# 4. Signature Move Showcase (Art + Cost + Power + Rules)
+	# 4. Signature Move Showcase (Art + Cost + Power + Rules — hover shows keyword reminders)
 	var sig_panel := PanelContainer.new()
+	sig_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	sig_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0d1322"), DuelTheme.BORDER_BRASS, 2, 12, 14))
 	detail_vbox.add_child(sig_panel)
 
 	var sig_row := HBoxContainer.new()
 	sig_row.add_theme_constant_override("separation", 16)
+	sig_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sig_panel.add_child(sig_row)
 
 	var sig_art_frame := PanelContainer.new()
 	sig_art_frame.custom_minimum_size = Vector2(224, 126)
 	sig_art_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sig_art_frame.clip_contents = true
+	sig_art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sig_art_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#090d16"), h.accent_color, 2, 8, 0))
 	var sig_tex: Texture2D = CardWidget.get_card_art_texture(h.signature_art_path)
 	if sig_tex != null:
@@ -339,6 +356,7 @@ func _refresh_detail() -> void:
 		str_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		str_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		str_rect.custom_minimum_size = Vector2(224, 126)
+		str_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sig_art_frame.add_child(str_rect)
 	sig_row.add_child(sig_art_frame)
 
@@ -346,12 +364,14 @@ func _refresh_detail() -> void:
 	sig_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	sig_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sig_info.add_theme_constant_override("separation", 6)
+	sig_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sig_row.add_child(sig_info)
 
 	var sig_kicker := Label.new()
 	sig_kicker.text = "SIGNATURE MOVE"
 	sig_kicker.add_theme_font_size_override("font_size", 14)
 	sig_kicker.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	sig_kicker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sig_info.add_child(sig_kicker)
 
 	var sig_title := Label.new()
@@ -360,6 +380,7 @@ func _refresh_detail() -> void:
 		sig_title.add_theme_font_override("font", disp_f)
 	sig_title.add_theme_font_size_override("font_size", 22)
 	sig_title.add_theme_color_override("font_color", Color.WHITE)
+	sig_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sig_info.add_child(sig_title)
 
 	var sig_rtl := RichTextLabel.new()
@@ -370,8 +391,13 @@ func _refresh_detail() -> void:
 	sig_rtl.add_theme_font_size_override("normal_font_size", 17)
 	sig_rtl.add_theme_constant_override("line_separation", 5)
 	sig_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
+	sig_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sig_rtl.text = DuelIcon.format_syndicate_bbcode(h.signature_text, 17, true)
 	sig_info.add_child(sig_rtl)
+
+	var h_sig: HeroDef = h
+	sig_panel.mouse_entered.connect(func() -> void: _show_hero_sig_tip(h_sig, sig_panel))
+	sig_panel.mouse_exited.connect(func() -> void: _hide_keyword_tip(sig_panel))
 
 	# 5. Footer CTA Row
 	var cta_row := HBoxContainer.new()
@@ -385,7 +411,10 @@ func _refresh_detail() -> void:
 	play_btn.add_theme_font_size_override("font_size", 17)
 	DuelTheme.style_action_button(play_btn, &"primary", true, 12, 18, 8)
 	var hid_cta: StringName = h.id
-	play_btn.pressed.connect(func() -> void: battle_with_hero_requested.emit(hid_cta))
+	play_btn.pressed.connect(func() -> void:
+		_hide_keyword_tip()
+		battle_with_hero_requested.emit(hid_cta)
+	)
 	cta_row.add_child(play_btn)
 
 	var deck_btn := Button.new()
@@ -393,7 +422,10 @@ func _refresh_detail() -> void:
 	deck_btn.custom_minimum_size = Vector2(210, 48)
 	deck_btn.add_theme_font_size_override("font_size", 16)
 	DuelTheme.style_action_button(deck_btn, &"accent", true, 12, 16, 8)
-	deck_btn.pressed.connect(func() -> void: deckbuilder_for_hero_requested.emit(hid_cta))
+	deck_btn.pressed.connect(func() -> void:
+		_hide_keyword_tip()
+		deckbuilder_for_hero_requested.emit(hid_cta)
+	)
 	cta_row.add_child(deck_btn)
 
 
@@ -421,3 +453,45 @@ func _make_dossier_section(heading: String, body_text: String, heading_col: Colo
 	body.add_theme_color_override("font_color", DuelTheme.TEXT_PRIMARY)
 	vb.add_child(body)
 	return p
+
+
+func _show_hero_sig_tip(h: HeroDef, anchor: Control) -> void:
+	if _keyword_tip_host == null or h == null or anchor == null:
+		return
+	var rem_p: PanelContainer = DuelIcon.build_hero_signature_reminder_panel(h)
+	if rem_p == null:
+		_hide_keyword_tip()
+		return
+	for ch: Node in _keyword_tip_host.get_children():
+		_keyword_tip_host.remove_child(ch)
+		ch.queue_free()
+	_keyword_tip_host.add_child(rem_p)
+	var min_sz: Vector2 = rem_p.get_combined_minimum_size()
+	var tip_sz := Vector2(maxf(256.0, min_sz.x), maxf(64.0, min_sz.y))
+	rem_p.size = tip_sz
+	_keyword_tip_host.size = tip_sz
+
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var a_rect: Rect2 = anchor.get_global_rect()
+	var tx: float
+	var ty: float
+	if a_rect.end.x + 12.0 + tip_sz.x <= vp_sz.x - 10.0:
+		tx = a_rect.end.x + 12.0
+		ty = clampf(a_rect.position.y, 10.0, maxf(10.0, vp_sz.y - tip_sz.y - 12.0))
+	elif a_rect.end.y + 10.0 + tip_sz.y <= vp_sz.y - 10.0:
+		tx = clampf(a_rect.position.x + 240.0, 10.0, maxf(10.0, vp_sz.x - tip_sz.x - 10.0))
+		ty = a_rect.end.y + 10.0
+	else:
+		tx = clampf(a_rect.position.x - tip_sz.x - 12.0, 8.0, maxf(8.0, vp_sz.x - tip_sz.x - 8.0))
+		ty = clampf(a_rect.position.y, 10.0, maxf(10.0, vp_sz.y - tip_sz.y - 12.0))
+	_keyword_tip_host.position = Vector2(roundf(tx), roundf(ty))
+	_keyword_tip_source = anchor
+	_keyword_tip_host.visible = true
+
+
+func _hide_keyword_tip(source: Control = null) -> void:
+	if source != null and _keyword_tip_source != null and source != _keyword_tip_source:
+		return
+	_keyword_tip_source = null
+	if _keyword_tip_host != null:
+		_keyword_tip_host.visible = false
