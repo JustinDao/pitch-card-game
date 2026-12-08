@@ -1071,10 +1071,10 @@ static func _register_forge_cards() -> void:
 
 	c = _make_card(
 		&"crucible_slam", "Crucible Slam", DuelTypes.Style.FORGE, DuelTypes.CardType.ATTACK,
-		2, 5, 3, 1, "Salvage 6: +2 Power. Overclock: +1 Power."
+		2, 6, 3, 1, "Salvage 6: +1 Power. Overclock: +1 Power."
 	)
 	c.salvage_threshold = 6
-	c.salvage_bonus_power = 2
+	c.salvage_bonus_power = 1
 	c.overclock_power_per_stack = 1
 
 	c = _make_card(
