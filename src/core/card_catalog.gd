@@ -458,7 +458,7 @@ static func _register_vane_cards() -> void:
 
 	c = _make_card(
 		&"jawbreaker", "Jawbreaker", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
-		1, 2, 2, 3, "Overclock: +2 Power."
+		1, 3, 2, 3, "Overclock: +2 Power."
 	)
 	c.grants_action = true
 	c.overclock_power_per_stack = 2

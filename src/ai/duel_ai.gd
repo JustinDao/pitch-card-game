@@ -304,7 +304,7 @@ static func _decide_main_action(engine: DuelEngine, player_idx: int) -> bool:
 	var t1_free_opp_block: bool = (engine.turn_number == 1 and engine.turn_1_both_refill)
 
 	# Baseline: End turn immediately (hold/IP cards + reserve best card for empty Chamber)
-	var best_score: float = _score_end_turn_reserve(p, p.hand, p.chamber, p.total_charge())
+	var best_score: float = _score_end_turn_reserve(p, opp, p.hand, p.chamber, p.total_charge(), p.shield)
 	var best_first_action: Dictionary = {"kind": "end_turn"}
 
 	var max_possible_spend: int = 0
@@ -470,7 +470,7 @@ static func _dfs_turn_seq(
 			end_sc += 120.0
 		elif not t1_free_opp_block and total_attack_dmg >= opp.hp + opp.hand.size() * 2:
 			end_sc += 4.5
-		end_sc += _score_end_turn_reserve(p, remaining, chamber_card, charge_left)
+		end_sc += _score_end_turn_reserve(p, opp, remaining, chamber_card, charge_left, self_shield_sim)
 		if p.chamber != null and chamber_card == null:
 			end_sc -= 1.2
 		if end_sc > float(best_res["score"]):
@@ -615,7 +615,7 @@ static func _dfs_turn_seq(
 								if not p.scrap.is_empty():
 									n_val += 2.6 if p.deck.size() <= 10 else 1.6
 						"tax_enemy_attack":
-							n_val += 2.2
+							n_val += _score_attack_tax(opp)
 						"tax_enemy_signature":
 							n_val += 1.4
 						"gain_charge":
@@ -637,7 +637,7 @@ static func _dfs_turn_seq(
 								sh_a += c.overclock_stacks * maxi(1, c.def.overclock_shield_on_play)
 								oc_sh_applied_by_op = true
 							n_self_sh += sh_a
-							n_val += float(sh_a) * 1.15
+							n_val += float(sh_a) * (1.55 if n_self_hp <= 6 else 1.15)
 						"heal":
 							var h_a: int = int(op_dict.get("amount", 0))
 							if bool(op_dict.get("add_overclock_buff", false)):
@@ -696,7 +696,7 @@ static func _dfs_turn_seq(
 							n_self_sh += sh_a2
 							n_val += float(sh_a2) * 1.15
 						"tax_enemy_attack":
-							n_val += 2.2
+							n_val += _score_attack_tax(opp)
 						"tax_enemy_signature":
 							n_val += 1.4
 
@@ -1036,11 +1036,27 @@ static func _sim_on_hit_value(c: CardInstance, opp: PlayerState, opp_chamber_up:
 	return v
 
 
+static func _score_attack_tax(opp: PlayerState) -> float:
+	# Matchup-aware tax valuation: +1 Cost on enemy's first Attack bricks 0-cost Chain turns (Nyx/Kade),
+	# but is much softer against heavy +3-battery bruisers (Orin/Sera/Vane) who float Charge anyway.
+	var fast_chain_hero: bool = (
+		opp.hero.primary_style == DuelTypes.Style.PULSE
+		or opp.hero.primary_style == DuelTypes.Style.SHADOW
+	)
+	if fast_chain_hero:
+		return 2.65
+	if opp.hero.primary_style == DuelTypes.Style.FORGE or opp.hero.primary_style == DuelTypes.Style.BRAWL:
+		return 1.45 if opp.hand.size() <= 2 else 1.05
+	return 1.95
+
+
 static func _score_end_turn_reserve(
 	p: PlayerState,
+	opp: PlayerState,
 	remaining: Array[CardInstance],
 	chamber_after: CardInstance,
-	charge_left: int
+	charge_left: int,
+	self_shield_end: int = 0
 ) -> float:
 	var score: float = 0.0
 	# Penalize wasted floating Charge at end of turn (prefer +2 pitch for 2C over +3 pitch wasting 1!)
@@ -1062,9 +1078,10 @@ static func _score_end_turn_reserve(
 		score += best_rv
 		virtual_chamber = best_rc
 
-	# 2. Intentional Hold ("IP") discipline + Cycle-2 Overclock Lookahead:
+	# 2. Intentional Hold ("IP") discipline + Cycle-2 Overclock Lookahead + Low-HP Crackback Survival:
 	# Credit holding genuinely above-average cards AND coherent Battery + Payoff pairs for next turn!
 	var low_hp: bool = (p.hp <= 9)
+	var danger_hp: bool = (p.hp <= 6 and opp.hand.size() >= 3)
 	var upcoming_oc_bomb: bool = false
 	var look_n: int = mini(4, p.deck.size())
 	for di: int in range(look_n):
@@ -1072,10 +1089,12 @@ static func _score_end_turn_reserve(
 		if dc.overclock_stacks > 0 and dc.get_base_cost() >= 2 and p.known_bottom_uids.has(dc.uid):
 			upcoming_oc_bomb = true
 			break
+	var held_guard_total: int = self_shield_end + (virtual_chamber.get_effective_guard(true) if virtual_chamber != null else 0)
 	for rc: CardInstance in remaining:
 		if rc.uid == chambered_uid:
 			continue
 		kept_after_chamber.append(rc)
+		held_guard_total += rc.get_effective_guard(false)
 		if rc.def.is_ephemeral:
 			score += 1.95
 		else:
@@ -1086,9 +1105,18 @@ static func _score_end_turn_reserve(
 				hold_edge += 0.65 + (0.55 if upcoming_oc_bomb else 0.0)
 			elif upcoming_oc_bomb and rc.def.charge >= 2:
 				hold_edge += 0.35
-			if low_hp and rc.def.guard >= 3:
+			if danger_hp and rc.def.guard >= 3:
+				hold_edge += 1.15
+			elif low_hp and rc.def.guard >= 3:
 				hold_edge += 0.55
 			score += hold_edge
+
+	# Low-HP Crackback Survival: don't tap out with zero defense against a full enemy hand at <= 6 HP!
+	if danger_hp:
+		if virtual_chamber != null and virtual_chamber.def.has_chamber_counter():
+			score += 0.85
+		if held_guard_total <= 1:
+			score -= 1.35
 
 	if not kept_after_chamber.is_empty():
 		score += _score_crackback_cohesion(kept_after_chamber, virtual_chamber, p) * 0.65
