@@ -881,12 +881,11 @@ func _build_layout() -> void:
 	_build_center_arena(board_col)
 	_build_bottom_player_area(board_col)
 
-	# RIGHT ~25%: Rival Channel Sections + Personal Cycle Tracker (Combat Log hidden by default!)
+	# RIGHT: Compact Fixed-Width Sidebar (Rival Stack + Turn Log + Your Cycle) so 4-card Hand + Chamber fit on MacBook screens!
 	var side_col := VBoxContainer.new()
 	right_sidebar_col = side_col
-	side_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side_col.size_flags_stretch_ratio = 1.0
-	side_col.custom_minimum_size = Vector2(305, 0)
+	side_col.size_flags_horizontal = Control.SIZE_FILL
+	side_col.custom_minimum_size = Vector2(244, 0)
 	side_col.add_theme_constant_override("separation", 10)
 	main_split.add_child(side_col)
 
@@ -1512,7 +1511,7 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	hud_row.add_child(end_turn_btn)
 
 	var cards_row := HBoxContainer.new()
-	cards_row.add_theme_constant_override("separation", 12)
+	cards_row.add_theme_constant_override("separation", 8)
 	vbox.add_child(cards_row)
 
 	var hand_scroll := ScrollContainer.new()
@@ -1527,14 +1526,14 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	hand_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand_pad.add_theme_constant_override("margin_top", 22)
 	hand_pad.add_theme_constant_override("margin_bottom", 14)
-	hand_pad.add_theme_constant_override("margin_left", 10)
-	hand_pad.add_theme_constant_override("margin_right", 10)
+	hand_pad.add_theme_constant_override("margin_left", 6)
+	hand_pad.add_theme_constant_override("margin_right", 6)
 	hand_scroll.add_child(hand_pad)
 
 	hand_box = HBoxContainer.new()
 	hand_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	hand_box.add_theme_constant_override("separation", 10)
+	hand_box.add_theme_constant_override("separation", 8)
 	hand_pad.add_child(hand_box)
 
 	chamber_holder = VBoxContainer.new()
