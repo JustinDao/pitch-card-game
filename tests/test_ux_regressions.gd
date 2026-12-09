@@ -50,6 +50,14 @@ func _run() -> void:
 	_assert(cw0.top_level, "Dragged CardWidget MUST set top_level = true to escape ScrollContainer clip_contents")
 	_assert(cw0.z_index >= 90, "Dragged CardWidget MUST render above Arena drop overlay (z_index >= 90)")
 	_assert(screen.drag_drop_overlay.visible, "Dragging hand card opens drag_drop_overlay")
+	# Regression check: reordering hand while top_level=true MUST keep dragged card's global X (never jump to left edge!)
+	var pre_reorder_gx: float = cw0.global_position.x
+	screen.reorder_hand_visual(cw0.card.uid, 2)
+	_assert(
+		absf(cw0.global_position.x - pre_reorder_gx) < 1.0,
+		"Reordering hand while top_level=true preserves dragged card global X (got %.1f vs %.1f)" % [cw0.global_position.x, pre_reorder_gx]
+	)
+	screen.reorder_hand_visual(cw0.card.uid, 0)
 
 	# Verify Channel drop zone does NOT expand across Arena when card cannot be played!
 	var unplayable_cw: CardWidget = null
@@ -146,6 +154,11 @@ func _run() -> void:
 	_assert(hand_before_guard >= 1, "At least 1 hand card available during COMBAT_GUARD")
 	var g_slot := screen.hand_box.get_child(0) as Control
 	var g_cw := g_slot.get_child(0) as CardWidget
+	var hand_scroll_n := screen.find_child("HandScroll", true, false) as Control
+	_assert(
+		hand_scroll_n != null and g_cw.get_global_rect().end.y <= hand_scroll_n.get_global_rect().end.y + 1.0,
+		"Hand card bottom (including Guard button) is NOT clipped by HandScroll during COMBAT_GUARD"
+	)
 	var g_uid: int = g_cw.card.uid
 	_assert(g_cw.allow_drag_to_play, "Hand card allows drag-to-guard during COMBAT_GUARD")
 

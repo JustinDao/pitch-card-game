@@ -1714,14 +1714,14 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	hand_scroll.name = "HandScroll"
 	hand_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	hand_scroll.custom_minimum_size = Vector2(0, 308)
+	hand_scroll.custom_minimum_size = Vector2(0, 372)
 	cards_row.add_child(hand_scroll)
 
-	# Margin headroom inside ScrollContainer so hover/drag lift & tilt never clip top/bottom card borders!
+	# Compact headroom inside ScrollContainer (dragged cards use top_level=true so they never clip!)
 	var hand_pad := MarginContainer.new()
 	hand_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hand_pad.add_theme_constant_override("margin_top", 22)
-	hand_pad.add_theme_constant_override("margin_bottom", 14)
+	hand_pad.add_theme_constant_override("margin_top", 8)
+	hand_pad.add_theme_constant_override("margin_bottom", 6)
 	hand_pad.add_theme_constant_override("margin_left", 6)
 	hand_pad.add_theme_constant_override("margin_right", 6)
 	hand_scroll.add_child(hand_pad)
@@ -4474,14 +4474,14 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 			if atk_card != null:
 				var atk_cw := CardWidget.new()
-				atk_cw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 1.0, false, atk_pwr)
+				atk_cw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 0.84, false, atk_pwr)
 				_wire_card_hover(atk_cw, atk_card)
 				var do_lunge: bool = (not fast_ai and _last_animated_combat_card_uid != atk_card.uid)
 				if do_lunge:
 					_last_animated_combat_card_uid = atk_card.uid
 				clash_row.add_child(_wrap_animated_slot(atk_cw, atk_cw.custom_minimum_size, Vector2(-34.0, 0.0), Vector2(14.0, 0.0), do_lunge))
 			else:
-				var sig_plaque: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(228, 320))
+				var sig_plaque: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(210, 300))
 				clash_row.add_child(_wrap_animated_slot(sig_plaque, sig_plaque.custom_minimum_size, Vector2(-30.0, 0.0), Vector2(12.0, 0.0), not fast_ai))
 
 			var vs_lbl := Label.new()
@@ -5647,7 +5647,10 @@ func reorder_hand_visual(card_uid: int, target_idx: int) -> bool:
 			continue
 		var prev_gx: float = float(old_visual_gx[cw_i.card.uid])
 		if cw_i.card.uid == card_uid:
-			cw_i.position.x = prev_gx - sl.global_position.x
+			if cw_i.top_level:
+				cw_i.global_position.x = prev_gx
+			else:
+				cw_i.position.x = prev_gx - sl.global_position.x
 		else:
 			cw_i.animate_neighbor_slide(prev_gx - sl.global_position.x)
 	_apply_hand_fan(false)
