@@ -51,7 +51,7 @@ static func build_theme() -> Theme:
 	var ui_f: Font = get_ui_font()
 	if ui_f != null:
 		t.default_font = ui_f
-	t.default_font_size = 16
+	t.default_font_size = 18
 
 	# Default Label color & comfortable body line-spacing (better-typography 1.5x reading rhythm)
 	t.set_color("font_color", "Label", TEXT_PRIMARY)
@@ -85,9 +85,65 @@ static func build_theme() -> Theme:
 	tip_sb.shadow_offset = Vector2(0.0, 3.0)
 	t.set_stylebox("panel", "TooltipPanel", tip_sb)
 	t.set_color("font_color", "TooltipLabel", TEXT_PRIMARY)
-	t.set_font_size("font_size", "TooltipLabel", 14)
+	t.set_font_size("font_size", "TooltipLabel", 16)
+
+	# Polished OptionButton dropdowns & PopupMenus (Xbox Accessibility Guideline 101: >=18px PC game floor)
+	var opt_norm := make_pill_box(Color("#0e1526"), Color("#2c3c5c"), 1, 8, 14, 8)
+	var opt_hov := make_pill_box(Color("#152038"), Color("#4b6796"), 1, 8, 14, 8)
+	var opt_prs := make_pill_box(Color("#0a101d"), ACCENT_GOLD, 1, 8, 14, 8)
+	t.set_stylebox("normal", "OptionButton", opt_norm)
+	t.set_stylebox("hover", "OptionButton", opt_hov)
+	t.set_stylebox("pressed", "OptionButton", opt_prs)
+	t.set_stylebox("focus", "OptionButton", opt_hov)
+	t.set_font_size("font_size", "OptionButton", 18)
+	t.set_color("font_color", "OptionButton", TEXT_PRIMARY)
+	t.set_color("font_hover_color", "OptionButton", Color.WHITE)
+	t.set_color("font_pressed_color", "OptionButton", ACCENT_GOLD)
+
+	var pop_bg := make_pill_box(Color(0.055, 0.08, 0.14, 0.98), Color("#33466b"), 1, 8, 8, 8)
+	pop_bg.shadow_size = 10
+	pop_bg.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	pop_bg.shadow_offset = Vector2(0.0, 4.0)
+	var pop_hov := make_pill_box(Color("#1a2b4a"), Color("#38bdf8"), 1, 6, 12, 6)
+	t.set_stylebox("panel", "PopupMenu", pop_bg)
+	t.set_stylebox("hover", "PopupMenu", pop_hov)
+	t.set_font_size("font_size", "PopupMenu", 18)
+	t.set_color("font_color", "PopupMenu", TEXT_PRIMARY)
+	t.set_color("font_hover_color", "PopupMenu", Color.WHITE)
+	t.set_constant("v_separation", "PopupMenu", 10)
+
+	var le_norm := make_pill_box(Color("#0c1220"), Color("#2c3c5c"), 1, 8, 14, 8)
+	var le_foc := make_pill_box(Color("#10182b"), ACCENT_GUARD, 1, 8, 14, 8)
+	t.set_stylebox("normal", "LineEdit", le_norm)
+	t.set_stylebox("focus", "LineEdit", le_foc)
+	t.set_font_size("font_size", "LineEdit", 18)
+	t.set_color("font_color", "LineEdit", TEXT_PRIMARY)
+	t.set_color("font_placeholder_color", "LineEdit", Color("#64748b"))
 
 	return t
+
+
+static func style_segment_button(btn: Button, is_selected: bool, accent_col: Color = ACCENT_GUARD) -> void:
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if is_selected:
+		var sel_bg := accent_col.darkened(0.72)
+		sel_bg.a = 0.98
+		var sel_sb := make_pill_box(sel_bg, accent_col, 1, 7, 12, 5)
+		btn.add_theme_stylebox_override("normal", sel_sb)
+		btn.add_theme_stylebox_override("hover", sel_sb)
+		btn.add_theme_stylebox_override("pressed", sel_sb)
+		btn.add_theme_stylebox_override("focus", sel_sb)
+		btn.add_theme_color_override("font_color", Color.WHITE)
+		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	else:
+		var idle_sb := make_pill_box(Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, 7, 12, 5)
+		var hov_sb := make_pill_box(Color("#131d33"), Color("#233252"), 1, 7, 12, 5)
+		btn.add_theme_stylebox_override("normal", idle_sb)
+		btn.add_theme_stylebox_override("hover", hov_sb)
+		btn.add_theme_stylebox_override("pressed", hov_sb)
+		btn.add_theme_stylebox_override("focus", hov_sb)
+		btn.add_theme_color_override("font_color", Color("#8fa1c2"))
+		btn.add_theme_color_override("font_hover_color", Color("#e2e8f0"))
 
 
 static func make_box(

@@ -25,11 +25,15 @@ var preview_pills_row: HBoxContainer
 var preview_sig_tex: TextureRect
 var preview_sig_lbl: RichTextLabel
 var preview_cards_grid: GridContainer
-var preview_curve_lbl: Label
+var preview_deck_drawer: Control
+var preview_inspect_btn: Button
+var _decklist_expanded: bool = false
 var preview_edit_btn: Button
 var mode_btns: Dictionary = {}
 var ai_mode_vbox: VBoxContainer
-var opp_panel_ref: PanelContainer
+var opp_row_ref: Control
+var opp_dropdown: OptionButton
+var _rival_id_order: Array[StringName] = []
 var gauntlet_info_panel: PanelContainer
 var online_mode_panel: PanelContainer
 var online_create_btn: Button
@@ -40,7 +44,6 @@ var online_cancel_btn: Button
 var online_join_input: LineEdit
 var online_join_btn: Button
 var online_status_lbl: Label
-var rival_btns: Dictionary = {}
 var order_btns: Dictionary = {}
 var start_duel_btn: Button
 var _hover_card_host: Control
@@ -107,6 +110,9 @@ func _build_ui() -> void:
 	back_btn = Button.new()
 	back_btn.name = "BattleBackBtn"
 	back_btn.text = "← Menu"
+	back_btn.custom_minimum_size = Vector2(116, 42)
+	back_btn.add_theme_font_size_override("font_size", 18)
+	DuelTheme.style_action_button(back_btn, &"neutral", false, 8, 14, 6)
 	back_btn.pressed.connect(func() -> void: back_to_menu_requested.emit())
 	hdr.add_child(back_btn)
 
@@ -116,36 +122,41 @@ func _build_ui() -> void:
 	var disp_f: Font = DuelTheme.get_display_font()
 	if disp_f != null:
 		title.add_theme_font_override("font", disp_f)
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	hdr.add_child(title)
 
 	var db_btn := Button.new()
 	db_btn.text = "✦ Deckbuilder"
+	db_btn.custom_minimum_size = Vector2(168, 42)
+	db_btn.add_theme_font_size_override("font_size", 18)
+	DuelTheme.style_action_button(db_btn, &"accent", false, 8, 16, 6)
 	db_btn.pressed.connect(func() -> void: open_deckbuilder_requested.emit(""))
 	hdr.add_child(db_btn)
 
 	# BODY SPLIT
 	var split := HBoxContainer.new()
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	split.add_theme_constant_override("separation", 16)
+	split.add_theme_constant_override("separation", 18)
 	root.add_child(split)
 
-	# LEFT: DECK LIST
+	# LEFT: CLEAN 2-COLUMN CLICKABLE DECK TILES
 	var left_panel := PanelContainer.new()
 	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_panel.size_flags_stretch_ratio = 1.25
+	left_panel.size_flags_stretch_ratio = 1.15
 	left_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 12))
+	left_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 14))
 	split.add_child(left_panel)
 
 	var left_vb := VBoxContainer.new()
-	left_vb.add_theme_constant_override("separation", 8)
+	left_vb.add_theme_constant_override("separation", 10)
 	left_panel.add_child(left_vb)
 
 	var left_hdr := Label.new()
-	left_hdr.text = "DECKS"
-	left_hdr.add_theme_font_size_override("font_size", 15)
+	left_hdr.text = "CHOOSE DECK"
+	if disp_f != null:
+		left_hdr.add_theme_font_override("font", disp_f)
+	left_hdr.add_theme_font_size_override("font_size", 18)
 	left_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	left_vb.add_child(left_hdr)
 
@@ -156,25 +167,25 @@ func _build_ui() -> void:
 
 	deck_list_vbox = VBoxContainer.new()
 	deck_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deck_list_vbox.add_theme_constant_override("separation", 8)
+	deck_list_vbox.add_theme_constant_override("separation", 12)
 	sc.add_child(deck_list_vbox)
 
-	# RIGHT: SELECTED DECK + OPPONENT + TURN ORDER + LAUNCH
+	# RIGHT: STREAMLINED MATCH LOBBY (Selected Hero + Collapsible Decklist + Unified Match Setup + Launch CTA)
 	var right_col := VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_col.size_flags_stretch_ratio = 1.0
 	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_col.add_theme_constant_override("separation", 12)
+	right_col.add_theme_constant_override("separation", 14)
 	split.add_child(right_col)
 
-	# 1. Selected Deck Preview (Hero Header + Signature Strip + 2-Col Decklist + Curve)
+	# 1. Selected Hero & Deck Banner (Compact by default; expands cleanly when Inspect Deck is toggled!)
 	preview_box = PanelContainer.new()
-	preview_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	preview_box.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_ELEVATED, DuelTheme.BORDER_BRASS, 2, 10, 14))
+	preview_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	preview_box.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_ELEVATED, DuelTheme.BORDER_BRASS, 2, 10, 16))
 	right_col.add_child(preview_box)
 
 	var prev_vb := VBoxContainer.new()
-	prev_vb.add_theme_constant_override("separation", 10)
+	prev_vb.add_theme_constant_override("separation", 12)
 	preview_box.add_child(prev_vb)
 
 	var prev_top := HBoxContainer.new()
@@ -182,7 +193,7 @@ func _build_ui() -> void:
 	prev_vb.add_child(prev_top)
 
 	var port_frame := PanelContainer.new()
-	port_frame.custom_minimum_size = Vector2(76, 76)
+	port_frame.custom_minimum_size = Vector2(72, 72)
 	port_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	port_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#090d16"), DuelTheme.BORDER_BRASS, 2, 8, 2))
 	prev_top.add_child(port_frame)
@@ -199,12 +210,14 @@ func _build_ui() -> void:
 	prev_top.add_child(prev_info)
 
 	preview_name_lbl = Label.new()
-	preview_name_lbl.add_theme_font_size_override("font_size", 20)
+	if disp_f != null:
+		preview_name_lbl.add_theme_font_override("font", disp_f)
+	preview_name_lbl.add_theme_font_size_override("font_size", 24)
 	preview_name_lbl.clip_text = true
 	prev_info.add_child(preview_name_lbl)
 
 	preview_hero_lbl = Label.new()
-	preview_hero_lbl.add_theme_font_size_override("font_size", 16)
+	preview_hero_lbl.add_theme_font_size_override("font_size", 18)
 	preview_hero_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	prev_info.add_child(preview_hero_lbl)
 
@@ -212,20 +225,35 @@ func _build_ui() -> void:
 	preview_pills_row.add_theme_constant_override("separation", 6)
 	prev_info.add_child(preview_pills_row)
 
+	var prev_btns_vb := VBoxContainer.new()
+	prev_btns_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	prev_btns_vb.add_theme_constant_override("separation", 6)
+	prev_top.add_child(prev_btns_vb)
+
 	preview_edit_btn = Button.new()
 	preview_edit_btn.text = "✦ Edit Deck"
-	preview_edit_btn.custom_minimum_size = Vector2(128, 38)
-	preview_edit_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	preview_edit_btn.custom_minimum_size = Vector2(174, 38)
+	preview_edit_btn.add_theme_font_size_override("font_size", 16)
+	DuelTheme.style_action_button(preview_edit_btn, &"neutral", false, 8, 12, 4)
 	preview_edit_btn.pressed.connect(func() -> void: open_deckbuilder_requested.emit(selected_deck_id))
-	prev_top.add_child(preview_edit_btn)
+	prev_btns_vb.add_child(preview_edit_btn)
 
-	# Framed Signature Banner (Art Thumbnail + Live Rules)
+	preview_inspect_btn = Button.new()
+	preview_inspect_btn.name = "InspectDeckBtn"
+	preview_inspect_btn.text = "Inspect Deck (24) ▸"
+	preview_inspect_btn.custom_minimum_size = Vector2(174, 38)
+	preview_inspect_btn.add_theme_font_size_override("font_size", 16)
+	DuelTheme.style_action_button(preview_inspect_btn, &"neutral", false, 8, 12, 4)
+	preview_inspect_btn.pressed.connect(_toggle_decklist_drawer)
+	prev_btns_vb.add_child(preview_inspect_btn)
+
+	# Framed Signature Banner (Art Thumbnail + Clean Single-Line Rules, no duplicate Cost!)
 	var sig_panel := PanelContainer.new()
-	sig_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1220"), Color("#26334d"), 1, 8, 8))
+	sig_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1220"), Color("#26334d"), 1, 8, 10))
 	prev_vb.add_child(sig_panel)
 
 	var sig_row := HBoxContainer.new()
-	sig_row.add_theme_constant_override("separation", 10)
+	sig_row.add_theme_constant_override("separation", 12)
 	sig_panel.add_child(sig_row)
 
 	var sig_art_frame := PanelContainer.new()
@@ -247,30 +275,17 @@ func _build_ui() -> void:
 	preview_sig_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	preview_sig_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview_sig_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	preview_sig_lbl.add_theme_font_size_override("normal_font_size", 16)
+	preview_sig_lbl.add_theme_font_size_override("normal_font_size", 18)
 	preview_sig_lbl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
 	sig_row.add_child(preview_sig_lbl)
 
-	# Live 2-Column Scrollable Decklist (fills vertical space with real, useful card info)
-	var list_hdr_row := HBoxContainer.new()
-	list_hdr_row.add_theme_constant_override("separation", 8)
-	prev_vb.add_child(list_hdr_row)
-
-	var list_hdr := Label.new()
-	list_hdr.text = "DECKLIST (24 CARDS)"
-	list_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list_hdr.add_theme_font_size_override("font_size", 15)
-	list_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-	list_hdr_row.add_child(list_hdr)
-
-	preview_curve_lbl = Label.new()
-	preview_curve_lbl.add_theme_font_size_override("font_size", 15)
-	preview_curve_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
-	list_hdr_row.add_child(preview_curve_lbl)
-
+	# Collapsible 2-Column Decklist Drawer (hidden by default for an airy lobby!)
 	var cards_scroll := ScrollContainer.new()
+	preview_deck_drawer = cards_scroll
+	cards_scroll.visible = false
 	cards_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cards_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cards_scroll.custom_minimum_size = Vector2(0, 220)
 	cards_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	prev_vb.add_child(cards_scroll)
 
@@ -281,96 +296,98 @@ func _build_ui() -> void:
 	preview_cards_grid.add_theme_constant_override("v_separation", 6)
 	cards_scroll.add_child(preview_cards_grid)
 
-	# 2. Battle Mode Toggle (VS AI | Online 1v1)
+	# 2. Unified Match Setup Card (Mode Tabs + Opponent Dropdown + Turn Order / Online Room inside 1 clean panel!)
+	var setup_card := PanelContainer.new()
+	setup_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	setup_card.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 16))
+	right_col.add_child(setup_card)
+
+	var setup_vb := VBoxContainer.new()
+	setup_vb.add_theme_constant_override("separation", 14)
+	setup_card.add_child(setup_vb)
+
+	var mode_tray := PanelContainer.new()
+	mode_tray.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#090e1a"), Color("#1e2b45"), 1, 10, 4))
+	setup_vb.add_child(mode_tray)
+
 	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 8)
-	right_col.add_child(mode_row)
+	mode_row.add_theme_constant_override("separation", 4)
+	mode_tray.add_child(mode_row)
 
 	mode_btns.clear()
 	for m_opt: Dictionary in [
 		{"id": "ai", "label": "VS AI"},
-		{"id": "gauntlet", "label": "👑 Gauntlet"},
 		{"id": "online", "label": "Online 1v1"},
 	]:
 		var mid: String = String(m_opt["id"])
 		var mb := Button.new()
 		mb.name = "ModeBtn_%s" % mid
 		mb.text = String(m_opt["label"])
-		mb.custom_minimum_size = Vector2(0, 38)
+		mb.custom_minimum_size = Vector2(0, 44)
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.add_theme_font_size_override("font_size", 18)
 		mb.pressed.connect(func() -> void: _set_battle_mode(mid))
 		mode_row.add_child(mb)
 		mode_btns[mid] = mb
 
-	# 3A. AI Mode Controls (Opponent + Turn Order + Start Duel)
+	# 3A. AI Controls inside Unified Setup Card
 	ai_mode_vbox = VBoxContainer.new()
-	ai_mode_vbox.add_theme_constant_override("separation", 12)
-	right_col.add_child(ai_mode_vbox)
+	ai_mode_vbox.add_theme_constant_override("separation", 14)
+	setup_vb.add_child(ai_mode_vbox)
 
-	# Opponent Hero Picker
-	var opp_panel := PanelContainer.new()
-	opp_panel_ref = opp_panel
-	opp_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 12))
-	ai_mode_vbox.add_child(opp_panel)
-
-	var opp_vb := VBoxContainer.new()
-	opp_vb.add_theme_constant_override("separation", 8)
-	opp_panel.add_child(opp_vb)
+	# Compact Opponent Dropdown Row (replaces 8 cluttered buttons!)
+	var opp_row := HBoxContainer.new()
+	opp_row_ref = opp_row
+	opp_row.add_theme_constant_override("separation", 12)
+	ai_mode_vbox.add_child(opp_row)
 
 	var opp_lbl := Label.new()
 	opp_lbl.text = "OPPONENT"
-	opp_lbl.add_theme_font_size_override("font_size", 15)
-	opp_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-	opp_vb.add_child(opp_lbl)
+	opp_lbl.custom_minimum_size = Vector2(124, 0)
+	opp_lbl.add_theme_font_size_override("font_size", 16)
+	opp_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	opp_row.add_child(opp_lbl)
 
-	var opp_flow := HFlowContainer.new()
-	opp_flow.add_theme_constant_override("h_separation", 8)
-	opp_flow.add_theme_constant_override("v_separation", 6)
-	opp_vb.add_child(opp_flow)
-
-	rival_btns.clear()
-	var rival_opts: Array[Dictionary] = [{"id": &"random", "label": "Random"}]
+	opp_dropdown = OptionButton.new()
+	opp_dropdown.name = "OpponentDropdown"
+	opp_dropdown.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opp_dropdown.custom_minimum_size = Vector2(0, 46)
+	opp_dropdown.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	opp_dropdown.add_theme_font_size_override("font_size", 18)
+	_rival_id_order.clear()
+	opp_dropdown.add_item("Random Opponent")
+	_rival_id_order.append(&"random")
 	for h_opt: HeroDef in CardCatalog.get_all_heroes():
-		rival_opts.append({"id": h_opt.id, "label": h_opt.display_name})
-	for opt: Dictionary in rival_opts:
-		var rid: StringName = opt["id"] as StringName
-		var rb := Button.new()
-		rb.text = String(opt["label"])
-		rb.pressed.connect(func() -> void: _set_rival(rid))
-		opp_flow.add_child(rb)
-		rival_btns[rid] = rb
+		opp_dropdown.add_item("%s  —  %s" % [h_opt.display_name, h_opt.archetype])
+		_rival_id_order.append(h_opt.id)
+	opp_dropdown.item_selected.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < _rival_id_order.size():
+			_set_rival(_rival_id_order[idx])
+	)
+	opp_row.add_child(opp_dropdown)
 	_set_rival(&"random")
 
-	# Gauntlet Ladder Info Banner (shown only in Gauntlet mode)
-	gauntlet_info_panel = PanelContainer.new()
-	gauntlet_info_panel.visible = false
-	gauntlet_info_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#1f1a0d"), DuelTheme.ACCENT_GOLD, 2, 10, 12))
-	ai_mode_vbox.add_child(gauntlet_info_panel)
-	var g_lbl := Label.new()
-	g_lbl.text = "👑 SYNDICATE GAUNTLET — Defeat all 4 rival Heroes in a row to earn the Syndicate Crown for your Hero."
-	g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	g_lbl.add_theme_font_size_override("font_size", 16)
-	g_lbl.add_theme_color_override("font_color", Color("#fef3c7"))
-	gauntlet_info_panel.add_child(g_lbl)
-
-	# Turn Order Picker
-	var ord_panel := PanelContainer.new()
-	ord_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 12))
-	ai_mode_vbox.add_child(ord_panel)
-
-	var ord_vb := VBoxContainer.new()
-	ord_vb.add_theme_constant_override("separation", 8)
-	ord_panel.add_child(ord_vb)
+	# Compact Turn Order Segmented Pill Tray
+	var ord_row := HBoxContainer.new()
+	ord_row.add_theme_constant_override("separation", 12)
+	ai_mode_vbox.add_child(ord_row)
 
 	var ord_lbl := Label.new()
 	ord_lbl.text = "TURN ORDER"
-	ord_lbl.add_theme_font_size_override("font_size", 15)
-	ord_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-	ord_vb.add_child(ord_lbl)
+	ord_lbl.custom_minimum_size = Vector2(124, 0)
+	ord_lbl.add_theme_font_size_override("font_size", 16)
+	ord_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	ord_row.add_child(ord_lbl)
 
-	var ord_row := HBoxContainer.new()
-	ord_row.add_theme_constant_override("separation", 8)
-	ord_vb.add_child(ord_row)
+	var ord_tray := PanelContainer.new()
+	ord_tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ord_tray.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#090e1a"), Color("#1e2b45"), 1, 10, 4))
+	ord_row.add_child(ord_tray)
+
+	var ord_btns_hb := HBoxContainer.new()
+	ord_btns_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ord_btns_hb.add_theme_constant_override("separation", 4)
+	ord_tray.add_child(ord_btns_hb)
 
 	order_btns.clear()
 	for o_opt: Dictionary in [
@@ -381,27 +398,19 @@ func _build_ui() -> void:
 		var oid: String = String(o_opt["id"])
 		var ob := Button.new()
 		ob.text = String(o_opt["label"])
+		ob.custom_minimum_size = Vector2(0, 42)
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ob.add_theme_font_size_override("font_size", 17)
 		ob.pressed.connect(func() -> void: _set_turn_order(oid))
-		ord_row.add_child(ob)
+		ord_btns_hb.add_child(ob)
 		order_btns[oid] = ob
 	_set_turn_order("first")
 
-	# START DUEL CTA
-	start_duel_btn = Button.new()
-	start_duel_btn.name = "StartDuelBtn"
-	start_duel_btn.text = "⚔   START DUEL"
-	start_duel_btn.custom_minimum_size = Vector2(0, 52)
-	start_duel_btn.add_theme_font_size_override("font_size", 19)
-	DuelTheme.style_action_button(start_duel_btn, &"primary", true, 12, 18, 8)
-	start_duel_btn.pressed.connect(_on_start_duel_pressed)
-	ai_mode_vbox.add_child(start_duel_btn)
-
-	# 3B. Online 1v1 Room Code Panel
+	# 3B. Online 1v1 Room Code Panel (inside Unified Setup Card)
 	online_mode_panel = PanelContainer.new()
 	online_mode_panel.visible = false
-	online_mode_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_BRASS, 2, 10, 14))
-	right_col.add_child(online_mode_panel)
+	online_mode_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1220"), DuelTheme.BORDER_BRASS, 1, 8, 12))
+	setup_vb.add_child(online_mode_panel)
 
 	var on_vb := VBoxContainer.new()
 	on_vb.add_theme_constant_override("separation", 10)
@@ -409,17 +418,16 @@ func _build_ui() -> void:
 
 	var on_hdr := Label.new()
 	on_hdr.text = "ONLINE 1V1 — 4-LETTER ROOM CODE"
-	on_hdr.add_theme_font_size_override("font_size", 16)
+	on_hdr.add_theme_font_size_override("font_size", 15)
 	on_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	on_vb.add_child(on_hdr)
 
 	online_create_btn = Button.new()
 	online_create_btn.name = "CreateRoomBtn"
 	online_create_btn.text = "✦   CREATE ROOM"
-	online_create_btn.custom_minimum_size = Vector2(0, 46)
-	online_create_btn.add_theme_font_size_override("font_size", 17)
-	online_create_btn.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#12362a"), DuelTheme.ACCENT_PLAYABLE, 2, 10, 8))
-	online_create_btn.add_theme_stylebox_override("hover", DuelTheme.make_box(Color("#1b4f3d"), DuelTheme.ACCENT_PLAYABLE.lightened(0.2), 2, 10, 8))
+	online_create_btn.custom_minimum_size = Vector2(0, 44)
+	online_create_btn.add_theme_font_size_override("font_size", 16)
+	DuelTheme.style_action_button(online_create_btn, &"primary", true, 10, 14, 6)
 	online_create_btn.pressed.connect(_on_create_room_pressed)
 	on_vb.add_child(online_create_btn)
 
@@ -486,9 +494,19 @@ func _build_ui() -> void:
 	online_status_lbl = Label.new()
 	online_status_lbl.text = "Ready to create or join a 4-letter room."
 	online_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	online_status_lbl.add_theme_font_size_override("font_size", 15)
+	online_status_lbl.add_theme_font_size_override("font_size", 14)
 	online_status_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	on_vb.add_child(online_status_lbl)
+
+	# START DUEL CTA (Anchored cleanly beneath Match Setup!)
+	start_duel_btn = Button.new()
+	start_duel_btn.name = "StartDuelBtn"
+	start_duel_btn.text = "⚔   START DUEL"
+	start_duel_btn.custom_minimum_size = Vector2(0, 60)
+	start_duel_btn.add_theme_font_size_override("font_size", 22)
+	DuelTheme.style_action_button(start_duel_btn, &"primary", true, 12, 18, 8)
+	start_duel_btn.pressed.connect(_on_start_duel_pressed)
+	right_col.add_child(start_duel_btn)
 
 	_set_battle_mode("ai")
 
@@ -515,19 +533,31 @@ func _rebuild_deck_list(all_decks: Array[Dictionary]) -> void:
 	if not custom_decks.is_empty():
 		var c_hdr := Label.new()
 		c_hdr.text = "CUSTOM DECKS (%d)" % custom_decks.size()
-		c_hdr.add_theme_font_size_override("font_size", 15)
+		c_hdr.add_theme_font_size_override("font_size", 16)
 		c_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 		deck_list_vbox.add_child(c_hdr)
+		var c_grid := GridContainer.new()
+		c_grid.columns = 2
+		c_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c_grid.add_theme_constant_override("h_separation", 10)
+		c_grid.add_theme_constant_override("v_separation", 10)
+		deck_list_vbox.add_child(c_grid)
 		for cd: Dictionary in custom_decks:
-			deck_list_vbox.add_child(_make_deck_row(cd))
+			c_grid.add_child(_make_deck_row(cd))
 
 	var p_hdr := Label.new()
-	p_hdr.text = "STARTER PRESETS (%d)" % preset_decks.size()
-	p_hdr.add_theme_font_size_override("font_size", 15)
+	p_hdr.text = "STARTER DECKS (%d)" % preset_decks.size()
+	p_hdr.add_theme_font_size_override("font_size", 16)
 	p_hdr.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	deck_list_vbox.add_child(p_hdr)
+	var p_grid := GridContainer.new()
+	p_grid.columns = 2
+	p_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_grid.add_theme_constant_override("h_separation", 10)
+	p_grid.add_theme_constant_override("v_separation", 10)
+	deck_list_vbox.add_child(p_grid)
 	for pd: Dictionary in preset_decks:
-		deck_list_vbox.add_child(_make_deck_row(pd))
+		p_grid.add_child(_make_deck_row(pd))
 
 
 func _make_deck_row(deck_data: Dictionary) -> Control:
@@ -540,62 +570,97 @@ func _make_deck_row(deck_data: Dictionary) -> Control:
 
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var border_col: Color = DuelTheme.ACCENT_GOLD if is_selected else col.darkened(0.35)
-	var bg_col: Color = Color(0.11, 0.14, 0.22, 0.98) if is_selected else Color(0.065, 0.085, 0.135, 0.96)
-	p.add_theme_stylebox_override("panel", DuelTheme.make_box(bg_col, border_col, 2 if is_selected else 1, 8, 8))
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var idle_border: Color = DuelTheme.ACCENT_GOLD if is_selected else col.darkened(0.40)
+	var idle_bg: Color = Color(0.11, 0.15, 0.24, 0.98) if is_selected else Color(0.065, 0.085, 0.135, 0.96)
+	var idle_sb := DuelTheme.make_box(idle_bg, idle_border, 2 if is_selected else 1, 8, 10)
+	var hov_sb := DuelTheme.make_box(Color(0.13, 0.18, 0.29, 0.98), DuelTheme.ACCENT_GOLD if is_selected else col, 2, 8, 10)
+	p.add_theme_stylebox_override("panel", idle_sb)
+	p.mouse_entered.connect(func() -> void: p.add_theme_stylebox_override("panel", hov_sb))
+	p.mouse_exited.connect(func() -> void: p.add_theme_stylebox_override("panel", idle_sb))
+	p.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			selected_deck_id = did
+			_rebuild_deck_list(DeckStore.get_all_decks())
+			_refresh_preview()
+	)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(row)
 
 	var thumb := TextureRect.new()
-	thumb.custom_minimum_size = Vector2(46, 46)
+	thumb.custom_minimum_size = Vector2(52, 52)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	thumb.texture = _load_portrait(hid)
 	row.add_child(thumb)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 2)
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.add_theme_constant_override("separation", 4)
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(info)
 
 	var top_line := HBoxContainer.new()
 	top_line.add_theme_constant_override("separation", 6)
+	top_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(top_line)
 
 	var n_lbl := Label.new()
-	n_lbl.text = String(deck_data.get("name", "Deck"))
+	n_lbl.text = String(deck_data.get("name", "Deck")).replace(" — Starter", "")
 	n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n_lbl.clip_text = true
-	n_lbl.add_theme_font_size_override("font_size", 15)
+	n_lbl.add_theme_font_size_override("font_size", 18)
 	n_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD if is_selected else DuelTheme.TEXT_PRIMARY)
+	n_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_line.add_child(n_lbl)
 
-	var tag := Label.new()
-	tag.text = "PRESET" if is_preset else "CUSTOM"
-	tag.add_theme_font_size_override("font_size", 14)
-	tag.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED if is_preset else DuelTheme.ACCENT_PLAYABLE)
-	top_line.add_child(tag)
+	if not is_preset:
+		var c_tag := Label.new()
+		c_tag.text = "CUSTOM"
+		c_tag.add_theme_font_size_override("font_size", 11)
+		c_tag.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
+		c_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_line.add_child(c_tag)
+
+	if is_selected:
+		var chk := Label.new()
+		chk.text = "✓"
+		chk.add_theme_font_size_override("font_size", 16)
+		chk.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+		chk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top_line.add_child(chk)
 
 	var sub_row := HBoxContainer.new()
 	sub_row.add_theme_constant_override("separation", 6)
+	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(sub_row)
 	if h != null:
-		sub_row.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 11, 13.0))
-		sub_row.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 11, 13.0))
-
-	var sel_btn := Button.new()
-	sel_btn.text = "✓" if is_selected else "Select"
-	sel_btn.custom_minimum_size = Vector2(72, 34)
-	sel_btn.pressed.connect(func() -> void:
-		selected_deck_id = did
-		_rebuild_deck_list(DeckStore.get_all_decks())
-		_refresh_preview()
-	)
-	row.add_child(sel_btn)
+		sub_row.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 10, 12.0))
+		sub_row.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 10, 12.0))
 
 	return p
+
+
+func _toggle_decklist_drawer() -> void:
+	_decklist_expanded = not _decklist_expanded
+	if preview_deck_drawer != null:
+		preview_deck_drawer.visible = _decklist_expanded
+	if preview_box != null:
+		preview_box.size_flags_vertical = Control.SIZE_EXPAND_FILL if _decklist_expanded else Control.SIZE_SHRINK_BEGIN
+	_update_inspect_btn_label()
+
+
+func _update_inspect_btn_label() -> void:
+	if preview_inspect_btn != null:
+		var d: Dictionary = DeckStore.get_deck_by_id(selected_deck_id)
+		var n: int = (d.get("card_ids", []) as Array).size()
+		preview_inspect_btn.text = ("Hide Deck (%d) ▾" % n) if _decklist_expanded else ("Inspect Deck (%d) ▸" % n)
 
 
 func _refresh_preview() -> void:
@@ -626,7 +691,7 @@ func _refresh_preview() -> void:
 		if preview_sig_tex != null:
 			preview_sig_tex.texture = CardWidget.get_card_art_texture(h.signature_art_path)
 		preview_sig_lbl.text = DuelIcon.format_syndicate_bbcode(
-			"[color=#ffbe0b]✦ %s[/color]  ·  Cost %d\n%s" % [h.signature_name, h.signature_cost, h.signature_text], 13
+			"[color=#ffbe0b]✦ %s[/color]\n%s" % [h.signature_name, h.signature_text], 13
 		)
 	else:
 		if preview_sig_tex != null:
@@ -634,17 +699,8 @@ func _refresh_preview() -> void:
 		preview_sig_lbl.text = ""
 
 	var cids: Array[StringName] = _to_string_name_array(d.get("card_ids", []))
-	var curve: Dictionary = DeckStore.summarize_curve(cids)
-	var costs: Array = curve["costs"] as Array
-	var pitches: Array = curve["pitches"] as Array
 	var val: Dictionary = DeckStore.validate_deck(hid, cids)
-	preview_curve_lbl.text = "Cost: 0(%d) 1(%d) 2(%d) 3+(%d)  ·  Chan: ●%d ●●%d ●●●%d" % [
-		int(costs[0]), int(costs[1]), int(costs[2]), int(costs[3]),
-		int(pitches[0]), int(pitches[1]), int(pitches[2])
-	]
-	preview_curve_lbl.tooltip_text = "Cost Curve (cards at 0 / 1 / 2 / 3+ Cost) and Channel Curve (cards that Channel for +1 / +2 / +3 Charge)."
-	preview_curve_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
-	preview_curve_lbl.mouse_default_cursor_shape = Control.CURSOR_HELP
+	_update_inspect_btn_label()
 
 	# Populate 2-column compact card preview rows (hover shows full CardWidget!)
 	_hide_card_hover()
@@ -751,34 +807,30 @@ func _refresh_preview() -> void:
 
 
 func _set_battle_mode(mode: String) -> void:
+	if mode == "gauntlet":
+		mode = "ai"
 	if battle_mode == "online" and mode != "online" and not active_room_code.is_empty():
 		cancel_online_room_requested.emit()
 	battle_mode = mode
 	if ai_mode_vbox != null:
-		ai_mode_vbox.visible = (mode == "ai" or mode == "gauntlet")
-	if opp_panel_ref != null:
-		opp_panel_ref.visible = (mode == "ai")
-	if gauntlet_info_panel != null:
-		gauntlet_info_panel.visible = (mode == "gauntlet")
+		ai_mode_vbox.visible = (mode == "ai")
+	if opp_row_ref != null:
+		opp_row_ref.visible = (mode == "ai")
 	if start_duel_btn != null:
-		start_duel_btn.text = "👑  START GAUNTLET (4 MATCHES)" if mode == "gauntlet" else "⚔   START DUEL"
-		DuelTheme.style_action_button(start_duel_btn, &"accent" if mode == "gauntlet" else &"primary", true, 12, 18, 8)
+		start_duel_btn.visible = (mode == "ai")
+		start_duel_btn.text = "⚔   START DUEL"
+		DuelTheme.style_action_button(start_duel_btn, &"primary", true, 12, 18, 8)
 	if online_mode_panel != null:
 		online_mode_panel.visible = (mode == "online")
-	var labels: Dictionary = {"ai": "VS AI", "gauntlet": "👑 Gauntlet", "online": "Online 1v1"}
+	var labels: Dictionary = {"ai": "VS AI", "online": "Online 1v1"}
 	for k: Variant in mode_btns.keys():
 		var b: Button = mode_btns[k] as Button
 		if b == null:
 			continue
 		var ks: String = String(k)
 		var sel: bool = (ks == mode)
-		b.text = ("✓ " + String(labels[ks])) if sel else String(labels[ks])
-		if sel:
-			b.add_theme_stylebox_override("normal", DuelTheme.make_box(Color("#19253d"), DuelTheme.ACCENT_GOLD, 2, 8, 6))
-			b.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-		else:
-			b.remove_theme_stylebox_override("normal")
-			b.remove_theme_color_override("font_color")
+		b.text = String(labels.get(ks, ks))
+		DuelTheme.style_segment_button(b, sel, DuelTheme.ACCENT_GOLD)
 
 
 func set_online_status(msg: String, is_error: bool = false, room_code: String = "") -> void:
@@ -835,14 +887,10 @@ func _on_copy_room_code_pressed() -> void:
 
 func _set_rival(rid: StringName) -> void:
 	selected_rival_id = rid
-	for k: Variant in rival_btns.keys():
-		var b: Button = rival_btns[k] as Button
-		if b == null:
-			continue
-		var key_id: StringName = StringName(k)
-		var base: String = "Random" if key_id == &"random" else String(key_id).capitalize()
-		var sel: bool = (key_id == rid)
-		b.text = ("✓ " + base) if sel else base
+	if opp_dropdown != null:
+		var idx: int = _rival_id_order.find(rid)
+		if idx >= 0 and opp_dropdown.selected != idx:
+			opp_dropdown.select(idx)
 
 
 func _set_turn_order(mode: String) -> void:
@@ -858,7 +906,8 @@ func _set_turn_order(mode: String) -> void:
 			continue
 		var ks: String = String(k)
 		var sel: bool = (ks == mode)
-		b.text = ("✓ " + String(labels[ks])) if sel else String(labels[ks])
+		b.text = String(labels[ks])
+		DuelTheme.style_segment_button(b, sel, DuelTheme.ACCENT_GUARD)
 
 
 func _on_start_duel_pressed() -> void:
