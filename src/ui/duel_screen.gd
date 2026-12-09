@@ -2728,6 +2728,87 @@ func _make_framed_portrait(sz: Vector2, border_col: Color, with_shader: bool = f
 	return {"box": box, "tex": tex, "mat": smat}
 
 
+func _make_arena_hero_badge(p: PlayerState, ignore_sh: bool = false) -> VBoxContainer:
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	vb.add_theme_constant_override("separation", 5)
+
+	var port: Dictionary = _make_framed_portrait(Vector2(76, 76), p.hero.accent_color, true)
+	(port["tex"] as TextureRect).texture = _get_hero_portrait(p.hero.id)
+	var pmat: ShaderMaterial = port["mat"] as ShaderMaterial
+	if pmat != null:
+		pmat.set_shader_parameter("shield_glow", 1.0 if (p.shield > 0 and not ignore_sh) else 0.0)
+	var pbox: PanelContainer = port["box"] as PanelContainer
+	pbox.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vb.add_child(pbox)
+
+	if p.shield > 0:
+		var sh_pill := PanelContainer.new()
+		sh_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var sh_col := Color("#ef4444") if ignore_sh else Color("#38bdf8")
+		var sh_bg := Color("#241118") if ignore_sh else Color("#0a2238")
+		sh_pill.add_theme_stylebox_override("panel", DuelTheme.make_box(sh_bg, sh_col, 1, 6, 3))
+		var sh_hb := HBoxContainer.new()
+		sh_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		sh_hb.add_theme_constant_override("separation", 4)
+		sh_hb.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, sh_col, 12.0))
+		var sh_lbl := Label.new()
+		sh_lbl.text = ("%d IGNORED" % p.shield) if ignore_sh else ("%d SHD" % p.shield)
+		sh_lbl.add_theme_font_size_override("font_size", 11)
+		sh_lbl.add_theme_color_override("font_color", Color("#fca5a5") if ignore_sh else Color("#7dd3fc"))
+		sh_hb.add_child(sh_lbl)
+		sh_pill.add_child(sh_hb)
+		vb.add_child(sh_pill)
+
+	return vb
+
+
+func _make_arena_shield_tile(shield_val: int, ignore_sh: bool) -> PanelContainer:
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(96, 136)
+	tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var border_col := Color("#ef4444") if ignore_sh else Color("#38bdf8")
+	var bg_col := Color("#1e1017") if ignore_sh else Color("#0a1d32")
+	tile.add_theme_stylebox_override("panel", DuelTheme.make_box(bg_col, border_col, 2, 10, 8))
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 4)
+	tile.add_child(vb)
+
+	var ico_wrap := HBoxContainer.new()
+	ico_wrap.alignment = BoxContainer.ALIGNMENT_CENTER
+	ico_wrap.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, border_col, 26.0))
+	vb.add_child(ico_wrap)
+
+	var num_lbl := Label.new()
+	num_lbl.text = ("%d" % shield_val) if ignore_sh else ("+%d" % shield_val)
+	num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var disp_f: Font = DuelTheme.get_display_font()
+	if disp_f != null:
+		num_lbl.add_theme_font_override("font", disp_f)
+	num_lbl.add_theme_font_size_override("font_size", 26)
+	num_lbl.add_theme_color_override("font_color", Color("#fca5a5") if ignore_sh else Color("#7dd3fc"))
+	vb.add_child(num_lbl)
+
+	var ttl := Label.new()
+	ttl.text = "SHIELD"
+	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ttl.add_theme_font_size_override("font_size", 11)
+	ttl.add_theme_color_override("font_color", Color("#fca5a5") if ignore_sh else Color("#bae6fd"))
+	vb.add_child(ttl)
+
+	var sub := Label.new()
+	sub.text = "Ignored!" if ignore_sh else "Auto-Blocks"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 10)
+	sub.add_theme_color_override("font_color", Color("#f87171") if ignore_sh else Color("#64748b"))
+	vb.add_child(sub)
+
+	return tile
+
+
 func _make_signature_plaque(hero: HeroDef, atk_name: String, atk_pwr: int, sz: Vector2) -> PanelContainer:
 	var plaque := PanelContainer.new()
 	plaque.custom_minimum_size = sz
@@ -3990,16 +4071,13 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 			var atk_p: PlayerState = engine.players[atk_idx]
 			var def_p: PlayerState = engine.players[def_idx]
 
-			# Visual Combat Clash Row: Attacker Portrait -> Attack Card / Signature Plaque -> Defender Portrait
+			# Visual Combat Clash Row: Attacker Portrait -> Attack Card / Signature Plaque -> Staged Guard & Shield -> Defender Portrait
 			var clash_row := HBoxContainer.new()
 			clash_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			clash_row.add_theme_constant_override("separation", 18)
+			clash_row.add_theme_constant_override("separation", 14)
 			arena_detail_box.add_child(clash_row)
 
-			var atk_port: Dictionary = _make_framed_portrait(Vector2(76, 76), atk_p.hero.accent_color, false)
-			(atk_port["tex"] as TextureRect).texture = _get_hero_portrait(atk_p.hero.id)
-			(atk_port["box"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			clash_row.add_child(atk_port["box"] as PanelContainer)
+			clash_row.add_child(_make_arena_hero_badge(atk_p, false))
 
 			var sword_lbl := Label.new()
 			sword_lbl.text = "%d PWR ▶" % atk_pwr
@@ -4025,15 +4103,118 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 			vs_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
 			clash_row.add_child(vs_lbl)
 
-			var def_port: Dictionary = _make_framed_portrait(Vector2(76, 76), def_p.hero.accent_color, false)
-			(def_port["tex"] as TextureRect).texture = _get_hero_portrait(def_p.hero.id)
-			(def_port["box"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			clash_row.add_child(def_port["box"] as PanelContainer)
-
 			if def_idx == HUMAN_IDX:
+				# Staged Guard Zone right next to the Attacking Card!
 				var sel_guard: int = _compute_selected_guard_total(human)
 				var eff_shield: int = 0 if ignore_sh else human.shield
 				var net_dmg: int = maxi(0, maxi(0, atk_pwr - sel_guard) - eff_shield)
+
+				var staged_items: Array[Dictionary] = []
+				for g_uid: int in selected_guard_hand_uids:
+					var gc: CardInstance = human.find_in_hand(g_uid)
+					if gc != null:
+						staged_items.append({"card": gc, "from_chamber": false})
+				if selected_guard_chamber and human.chamber != null:
+					staged_items.append({"card": human.chamber, "from_chamber": true})
+
+				var guard_stage_box := PanelContainer.new()
+				guard_stage_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				var has_defense: bool = (not staged_items.is_empty() or eff_shield > 0)
+				guard_stage_box.add_theme_stylebox_override(
+					"panel",
+					DuelTheme.make_box(
+						Color("#0b1528") if has_defense else Color("#091120"),
+						DuelTheme.ACCENT_GUARD if has_defense else Color("#2b456d"),
+						2,
+						10,
+						8
+					)
+				)
+				var stage_vb := VBoxContainer.new()
+				stage_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+				stage_vb.add_theme_constant_override("separation", 6)
+				guard_stage_box.add_child(stage_vb)
+
+				var stage_hdr := Label.new()
+				var tot_block: int = sel_guard + eff_shield
+				stage_hdr.text = ("🛡 GUARDING (+%d)" % tot_block) if tot_block > 0 else "🛡 GUARD ZONE"
+				stage_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				stage_hdr.add_theme_font_size_override("font_size", 12)
+				stage_hdr.add_theme_color_override("font_color", Color("#93c5fd") if tot_block > 0 else Color("#64748b"))
+				stage_vb.add_child(stage_hdr)
+
+				var stage_row := HBoxContainer.new()
+				stage_row.alignment = BoxContainer.ALIGNMENT_CENTER
+				stage_row.add_theme_constant_override("separation", 8)
+				stage_vb.add_child(stage_row)
+
+				if staged_items.is_empty():
+					var empty_guard := PanelContainer.new()
+					empty_guard.custom_minimum_size = Vector2(144, 136)
+					empty_guard.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					empty_guard.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1424"), Color("#294066"), 1, 8, 10))
+					var eg_vb := VBoxContainer.new()
+					eg_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+					eg_vb.add_theme_constant_override("separation", 6)
+					empty_guard.add_child(eg_vb)
+					var eg_ico := HBoxContainer.new()
+					eg_ico.alignment = BoxContainer.ALIGNMENT_CENTER
+					eg_ico.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, Color("#3b82f6"), 22.0))
+					eg_vb.add_child(eg_ico)
+					var eg_lbl := Label.new()
+					eg_lbl.text = "Click or drag\ncards to Guard"
+					eg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					eg_lbl.add_theme_font_size_override("font_size", 12)
+					eg_lbl.add_theme_color_override("font_color", Color("#7e92b5"))
+					eg_vb.add_child(eg_lbl)
+					stage_row.add_child(empty_guard)
+				else:
+					var g_scale: float = 0.80 if staged_items.size() <= 2 else (0.72 if staged_items.size() == 3 else 0.64)
+					var allow_unstage_drag: bool = not (is_tutorial_match and tutorial_stage < 8)
+					for item: Dictionary in staged_items:
+						var sc: CardInstance = item["card"] as CardInstance
+						var from_ch: bool = bool(item["from_chamber"])
+						var scw := CardWidget.new()
+						scw.allow_drag_reorder = allow_unstage_drag
+						scw.allow_drag_anywhere = allow_unstage_drag
+						scw.setup(sc, sc.get_base_cost(), false, false, true, true, from_ch, false, g_scale, true)
+						scw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+						scw.tooltip_text = "Click or drag back to %s" % ("Chamber" if from_ch else "Hand")
+						if from_ch:
+							scw.primary_clicked.connect(_on_chamber_card_clicked)
+						else:
+							scw.primary_clicked.connect(_on_hand_card_primary_clicked)
+						if allow_unstage_drag:
+							scw.drag_started.connect(_on_staged_guard_drag_started)
+							scw.drag_ended.connect(_on_staged_guard_drag_ended.bind(from_ch))
+						_wire_card_hover(scw, sc)
+						_wire_keyword_tooltip(scw)
+
+						var sg_slot := Control.new()
+						sg_slot.name = "StagedGuardSlot_%d" % sc.uid
+						sg_slot.mouse_filter = Control.MOUSE_FILTER_PASS
+						sg_slot.add_child(scw)
+						stage_row.add_child(sg_slot)
+						var sync_sg_fn: Callable = func() -> void:
+							if is_instance_valid(sg_slot) and is_instance_valid(scw):
+								var msz: Vector2 = scw.get_combined_minimum_size()
+								sg_slot.custom_minimum_size = msz
+								scw.size = msz
+						scw.minimum_size_changed.connect(sync_sg_fn)
+						sync_sg_fn.call()
+
+				if human.shield > 0:
+					stage_row.add_child(_make_arena_shield_tile(human.shield, ignore_sh))
+
+				clash_row.add_child(guard_stage_box)
+
+				var vs2_lbl := Label.new()
+				vs2_lbl.text = "▶"
+				vs2_lbl.add_theme_font_size_override("font_size", 18)
+				vs2_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
+				clash_row.add_child(vs2_lbl)
+
+				clash_row.add_child(_make_arena_hero_badge(def_p, ignore_sh))
 
 				phase_banner_lbl.text = "DEFEND"
 
@@ -4062,6 +4243,14 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 					)
 					arena_action_row.add_child(clear_btn)
 			else:
+				if def_p.shield > 0:
+					clash_row.add_child(_make_arena_shield_tile(def_p.shield, ignore_sh))
+					var vs_ai_lbl := Label.new()
+					vs_ai_lbl.text = "▶"
+					vs_ai_lbl.add_theme_font_size_override("font_size", 18)
+					vs_ai_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
+					clash_row.add_child(vs_ai_lbl)
+				clash_row.add_child(_make_arena_hero_badge(def_p, ignore_sh))
 				phase_banner_lbl.text = "%s DEFENDING..." % rival.hero.display_name.to_upper()
 
 		DuelTypes.TurnPhase.FLICKER_PEEK:
@@ -4425,15 +4614,18 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 	var deal_idx: int = 0
 	for c: CardInstance in human.hand:
 		next_hand_uids[c.uid] = true
+		var g_sel: bool = selected_guard_hand_uids.has(c.uid)
+		# Staged Guard cards visually move out of hand and appear next to the attacking card in the Arena!
+		if is_human_guard and g_sel:
+			continue
 		var cw := CardWidget.new()
 		cw.allow_drag_reorder = true
 		var eff_cost: int = engine.get_card_effective_cost(HUMAN_IDX, c)
 		var can_play: bool = engine.can_play_card(HUMAN_IDX, c.uid)
 		var can_channel: bool = engine.can_channel_card(HUMAN_IDX, c.uid)
-		cw.allow_drag_to_play = (can_play or can_channel) and not is_human_guard and not is_chamber_pick and not (is_tutorial_match and tutorial_stage < 8)
-		var g_sel: bool = selected_guard_hand_uids.has(c.uid)
+		cw.allow_drag_to_play = ((can_play or can_channel) or is_human_guard) and not is_chamber_pick and not (is_tutorial_match and tutorial_stage < 8)
 		var can_chamber_this: bool = is_chamber_pick and engine.can_chamber_card(HUMAN_IDX, c.uid)
-		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, g_sel, false, can_chamber_this, 1.0)
+		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, false, false, can_chamber_this, 1.0)
 		cw.primary_clicked.connect(_on_hand_card_primary_clicked)
 		cw.channel_clicked.connect(_on_hand_card_channel_clicked)
 		cw.drag_started.connect(_on_hand_card_drag_started)
@@ -4502,14 +4694,61 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		eh.add_theme_color_override("font_color", Color("#64748b"))
 		empty_vb.add_child(eh)
 		chamber_holder.add_child(empty_box)
+	elif is_human_guard and selected_guard_chamber:
+		var staged_ch_box := PanelContainer.new()
+		staged_ch_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		staged_ch_box.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b1629"), DuelTheme.ACCENT_GUARD, 2, 10, 14))
+		staged_ch_box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var sch_vb := VBoxContainer.new()
+		sch_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		sch_vb.add_theme_constant_override("separation", 8)
+		staged_ch_box.add_child(sch_vb)
+
+		var sch_ico := HBoxContainer.new()
+		sch_ico.alignment = BoxContainer.ALIGNMENT_CENTER
+		sch_ico.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, 28.0))
+		sch_vb.add_child(sch_ico)
+
+		var sch_ttl := Label.new()
+		sch_ttl.text = "STAGED TO GUARD"
+		sch_ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sch_ttl.add_theme_font_size_override("font_size", 13)
+		sch_ttl.add_theme_color_override("font_color", Color("#93c5fd"))
+		sch_vb.add_child(sch_ttl)
+
+		var sch_ret := Button.new()
+		sch_ret.text = "✕ Return"
+		sch_ret.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		sch_ret.pressed.connect(func() -> void: _on_chamber_card_clicked(human.chamber.uid))
+		sch_vb.add_child(sch_ret)
+		chamber_holder.add_child(staged_ch_box)
 	else:
 		var ch_w := CardWidget.new()
 		var ch_cost: int = engine.get_card_effective_cost(HUMAN_IDX, human.chamber)
 		var ch_play: bool = engine.can_play_card(HUMAN_IDX, human.chamber.uid)
-		ch_w.setup(human.chamber, ch_cost, ch_play, false, is_human_guard, selected_guard_chamber, true, false, 1.0)
+		var allow_ch_drag: bool = is_human_guard and not (is_tutorial_match and tutorial_stage < 8)
+		ch_w.allow_drag_reorder = allow_ch_drag
+		ch_w.allow_drag_to_play = allow_ch_drag
+		ch_w.setup(human.chamber, ch_cost, ch_play, false, is_human_guard, false, true, false, 1.0)
 		ch_w.primary_clicked.connect(_on_chamber_card_clicked)
+		if allow_ch_drag:
+			ch_w.drag_started.connect(_on_hand_card_drag_started)
+			ch_w.drag_moved.connect(_on_hand_card_drag_moved)
+			ch_w.drag_ended.connect(_on_hand_card_drag_ended)
 		_wire_keyword_tooltip(ch_w)
-		chamber_holder.add_child(ch_w)
+
+		var ch_slot := Control.new()
+		ch_slot.name = "ChamberSlot_%d" % human.chamber.uid
+		ch_slot.mouse_filter = Control.MOUSE_FILTER_PASS
+		ch_slot.add_child(ch_w)
+		chamber_holder.add_child(ch_slot)
+		var sync_ch_fn: Callable = func() -> void:
+			if is_instance_valid(ch_slot) and is_instance_valid(ch_w):
+				var msz: Vector2 = ch_w.get_combined_minimum_size()
+				ch_slot.custom_minimum_size = msz
+				ch_w.size = msz
+		ch_w.minimum_size_changed.connect(sync_ch_fn)
+		sync_ch_fn.call()
 
 
 func _refresh_rival_channel_tracker(rival: PlayerState) -> void:
@@ -4725,6 +4964,27 @@ func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
 	_dragging_hand_uid = card_uid
 	if drag_drop_overlay == null or engine == null or engine.winner != -1:
 		return
+	var human: PlayerState = engine.players[HUMAN_IDX]
+	var is_human_guard: bool = (
+		engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD
+		and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX
+	)
+	if is_human_guard:
+		var is_ch: bool = (human.chamber != null and human.chamber.uid == card_uid)
+		var g_ci: CardInstance = human.chamber if is_ch else human.find_in_hand(card_uid)
+		if g_ci == null:
+			drag_drop_overlay.visible = false
+			return
+		drag_drop_overlay.visible = true
+		drag_play_zone.visible = true
+		drag_play_zone.modulate.a = 1.0
+		drag_chan_zone.visible = false
+		if drag_play_lbl != null:
+			drag_play_lbl.text = "🛡  DROP HERE TO GUARD (+%d)" % g_ci.get_effective_guard(is_ch)
+			drag_play_lbl.add_theme_color_override("font_color", Color("#93c5fd"))
+		_update_drag_drop_highlight(Vector2(-9999.0, -9999.0))
+		return
+
 	var can_p: bool = engine.can_play_card(HUMAN_IDX, card_uid)
 	var can_c: bool = engine.can_channel_card(HUMAN_IDX, card_uid)
 	if not can_p and not can_c:
@@ -4735,7 +4995,10 @@ func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
 	drag_chan_zone.visible = true
 	drag_play_zone.modulate.a = 1.0 if can_p else 0.0
 	drag_chan_zone.modulate.a = 1.0 if can_c else 0.0
-	var ci: CardInstance = engine.players[HUMAN_IDX].find_in_hand(card_uid)
+	if drag_play_lbl != null:
+		drag_play_lbl.text = "⚔  DROP HERE TO PLAY"
+		drag_play_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
+	var ci: CardInstance = human.find_in_hand(card_uid)
 	if ci != null and drag_chan_lbl != null:
 		drag_chan_lbl.text = "⚡ CHANNEL +%d" % ci.def.charge
 	_update_drag_drop_highlight(Vector2(-9999.0, -9999.0))
@@ -4744,13 +5007,22 @@ func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
 func _update_drag_drop_highlight(gpos: Vector2) -> void:
 	if drag_drop_overlay == null or not drag_drop_overlay.visible:
 		return
+	var is_human_guard: bool = (
+		engine != null
+		and engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD
+		and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX
+	)
 	var play_active: bool = drag_play_zone.visible and drag_play_zone.modulate.a > 0.5
 	var chan_active: bool = drag_chan_zone.visible and drag_chan_zone.modulate.a > 0.5
 	var over_play: bool = play_active and drag_play_zone.get_global_rect().has_point(gpos)
 	var over_chan: bool = chan_active and drag_chan_zone.get_global_rect().has_point(gpos)
 	if play_active:
-		var p_bg := Color(0.08, 0.34, 0.22, 0.90) if over_play else Color(0.05, 0.18, 0.13, 0.68)
-		drag_play_zone.add_theme_stylebox_override("panel", DuelTheme.make_box(p_bg, DuelTheme.ACCENT_PLAYABLE, 3 if over_play else 2, 12, 10))
+		if is_human_guard:
+			var g_bg := Color(0.08, 0.24, 0.44, 0.90) if over_play else Color(0.05, 0.14, 0.28, 0.72)
+			drag_play_zone.add_theme_stylebox_override("panel", DuelTheme.make_box(g_bg, DuelTheme.ACCENT_GUARD, 3 if over_play else 2, 12, 10))
+		else:
+			var p_bg := Color(0.08, 0.34, 0.22, 0.90) if over_play else Color(0.05, 0.18, 0.13, 0.68)
+			drag_play_zone.add_theme_stylebox_override("panel", DuelTheme.make_box(p_bg, DuelTheme.ACCENT_PLAYABLE, 3 if over_play else 2, 12, 10))
 	if chan_active:
 		var c_bg := Color(0.08, 0.30, 0.42, 0.90) if over_chan else Color(0.05, 0.16, 0.24, 0.68)
 		drag_chan_zone.add_theme_stylebox_override("panel", DuelTheme.make_box(c_bg, Color("#22d3ee"), 3 if over_chan else 2, 12, 10))
@@ -4811,10 +5083,48 @@ func _on_hand_card_drag_ended(card_uid: int, gpos: Vector2) -> void:
 		drag_drop_overlay.visible = false
 	_dragging_hand_uid = -1
 
+	var is_human_guard: bool = (
+		engine != null
+		and engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD
+		and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX
+	)
+	if is_human_guard:
+		if over_play:
+			var human: PlayerState = engine.players[HUMAN_IDX]
+			if human.chamber != null and human.chamber.uid == card_uid:
+				_on_chamber_card_clicked(card_uid)
+			else:
+				_on_hand_card_primary_clicked(card_uid)
+		return
+
 	if over_chan and engine.can_channel_card(HUMAN_IDX, card_uid):
 		_on_hand_card_channel_clicked(card_uid)
 	elif over_play and engine.can_play_card(HUMAN_IDX, card_uid):
 		_on_hand_card_primary_clicked(card_uid)
+
+
+func _on_staged_guard_drag_started(_card_uid: int, _gpos: Vector2) -> void:
+	_hide_hover_preview()
+	if arena_panel_ref != null:
+		arena_panel_ref.clip_contents = false
+
+
+func _on_staged_guard_drag_ended(card_uid: int, gpos: Vector2, from_chamber: bool) -> void:
+	if arena_panel_ref != null:
+		arena_panel_ref.clip_contents = true
+	if engine == null or engine.winner != -1:
+		return
+	if engine.phase != DuelTypes.TurnPhase.COMBAT_GUARD or int(engine.combat_ctx.get("defender_idx", -1)) != HUMAN_IDX:
+		return
+	var dropped_back: bool = false
+	if arena_panel_ref != null:
+		var ar: Rect2 = arena_panel_ref.get_global_rect()
+		dropped_back = (gpos.y > ar.end.y - 16.0) or not ar.has_point(gpos)
+	if dropped_back:
+		if from_chamber:
+			_on_chamber_card_clicked(card_uid)
+		else:
+			_on_hand_card_primary_clicked(card_uid)
 
 
 func _find_channel_slot_index(card_uid: int) -> int:

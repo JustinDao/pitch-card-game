@@ -28,6 +28,7 @@ var chamber_select_mode: bool = false
 var interactive_hover: bool = true
 var allow_drag_reorder: bool = false
 var allow_drag_to_play: bool = false
+var allow_drag_anywhere: bool = false
 var is_being_dragged: bool = false
 var rest_rotation: float = 0.0
 var rest_offset_y: float = 0.0
@@ -204,7 +205,9 @@ func _process(delta: float) -> void:
 		var parent_ctrl := get_parent() as Control
 		if parent_ctrl != null:
 			var desired_local: Vector2 = (gmouse - _drag_grab_offset) - parent_ctrl.global_position
-			if allow_drag_to_play:
+			if allow_drag_anywhere:
+				desired_local.y = clampf(desired_local.y, -520.0, 520.0)
+			elif allow_drag_to_play:
 				desired_local.y = clampf(desired_local.y - 10.0, -520.0, 24.0)
 			else:
 				desired_local.y = clampf(desired_local.y - 10.0, -18.0, 8.0)
@@ -728,7 +731,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	# 6. Full-Width Context Action Row (wide, comfortable side-by-side click targets!)
 	if guard_mode:
 		var g_btn := Button.new()
-		g_btn.text = "✓ GUARDING" if guard_selected else ("Guard (%d)" % eff_grd)
+		g_btn.text = "✕ Return" if guard_selected else ("Guard (%d)" % eff_grd)
 		g_btn.icon = DuelIcon.get_kind_texture(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, 14)
 		g_btn.custom_minimum_size = Vector2(0.0, maxf(24.0, roundf(28.0 * compact_scale)))
 		g_btn.add_theme_font_size_override("font_size", 13)
