@@ -219,7 +219,8 @@ func _process(delta: float) -> void:
 				desired_local.y = clampf(desired_local.y - 10.0, -520.0, 24.0)
 			else:
 				desired_local.y = clampf(desired_local.y - 10.0, -18.0, 8.0)
-			position = position.lerp(desired_local, clampf(delta * 30.0, 0.0, 1.0))
+			var desired_global: Vector2 = parent_ctrl.global_position + desired_local
+			global_position = global_position.lerp(desired_global, clampf(delta * 30.0, 0.0, 1.0))
 		var vx: float = (gmouse.x - _last_drag_global_x) / maxf(delta, 0.001)
 		_last_drag_global_x = gmouse.x
 		var target_rot: float = clampf(vx * 0.00018, -0.09, 0.09)
@@ -231,7 +232,13 @@ func _begin_drag(gmouse: Vector2) -> void:
 	is_being_dragged = true
 	_last_drag_global_x = gmouse.x
 	pivot_offset = size * 0.5
-	z_index = 45
+	# Escape ancestor ScrollContainer / PanelContainer clip_contents so dragged cards never disappear over the Arena!
+	var start_gpos: Vector2 = global_position
+	var start_sz: Vector2 = size
+	top_level = true
+	size = start_sz
+	global_position = start_gpos
+	z_index = 95
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
 	if _slide_tween != null:
 		_slide_tween.kill()
@@ -244,8 +251,13 @@ func _begin_drag(gmouse: Vector2) -> void:
 
 func _finish_drag() -> void:
 	var drop_pos: Vector2 = get_global_mouse_position()
+	var end_gpos: Vector2 = global_position
+	var parent_ctrl := get_parent() as Control
 	is_being_dragged = false
 	_left_pressing = false
+	top_level = false
+	if parent_ctrl != null:
+		position = end_gpos - parent_ctrl.global_position
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if interactive_hover else Control.CURSOR_ARROW
 	drag_ended.emit(card.uid, drop_pos)
 	if is_inside_tree():
@@ -253,6 +265,7 @@ func _finish_drag() -> void:
 
 
 func animate_snap_to_slot() -> void:
+	top_level = false
 	if not is_inside_tree():
 		position = Vector2(0.0, rest_offset_y)
 		rotation = rest_rotation
