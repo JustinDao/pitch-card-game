@@ -1538,7 +1538,7 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	hand_pad.add_child(hand_box)
 
 	chamber_holder = VBoxContainer.new()
-	chamber_holder.custom_minimum_size = Vector2(202, 308)
+	chamber_holder.custom_minimum_size = Vector2(228, 378)
 	chamber_holder.alignment = BoxContainer.ALIGNMENT_CENTER
 	cards_row.add_child(chamber_holder)
 
@@ -4661,7 +4661,9 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 
 	if human.chamber == null:
 		var empty_box := PanelContainer.new()
-		empty_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		empty_box.custom_minimum_size = Vector2(228, 356)
+		empty_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		empty_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var empty_sb := DuelTheme.make_box(Color("#0c111e"), Color("#2c3854"), 2, 10, 14)
 		empty_box.add_theme_stylebox_override("panel", empty_sb)
 		var empty_vb := VBoxContainer.new()
@@ -4696,7 +4698,9 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		chamber_holder.add_child(empty_box)
 	elif is_human_guard and selected_guard_chamber:
 		var staged_ch_box := PanelContainer.new()
-		staged_ch_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		staged_ch_box.custom_minimum_size = Vector2(228, 356)
+		staged_ch_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		staged_ch_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		staged_ch_box.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b1629"), DuelTheme.ACCENT_GUARD, 2, 10, 14))
 		staged_ch_box.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var sch_vb := VBoxContainer.new()
@@ -4739,6 +4743,8 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 
 		var ch_slot := Control.new()
 		ch_slot.name = "ChamberSlot_%d" % human.chamber.uid
+		ch_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ch_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ch_slot.mouse_filter = Control.MOUSE_FILTER_PASS
 		ch_slot.add_child(ch_w)
 		chamber_holder.add_child(ch_slot)
