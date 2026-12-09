@@ -34,51 +34,69 @@ func _run() -> void:
 	await _pump(3)
 
 	_assert(screen.is_tutorial_match, "Tutorial button started tutorial match")
-	_assert(screen.tutorial_overlay.visible, "TutorialOverlay is visible on Intro Briefing")
-	_assert(screen.tutorial_overlay._is_intro_briefing, "Starts with pre-game Intro Briefing before any action")
-	_assert(
-		screen.tutorial_overlay._body_rtl.text.contains("Goal")
-		and screen.tutorial_overlay._body_rtl.text.contains("Charge")
-		and screen.tutorial_overlay._body_rtl.text.contains("Signature")
-		and screen.tutorial_overlay._body_rtl.text.contains("draw back up to 4"),
-		"Intro Briefing calls out Goal, Charge, Signature, and Draw back up to 4"
-	)
-	var pre_cap: CardWidget = screen._find_hand_card_widget(&"arc_capacitor")
+	_assert(screen.tutorial_overlay.visible, "TutorialOverlay is visible on Tour 1/12")
+	_assert(screen.tutorial_overlay._title_lbl.text == "WELCOME TO OVERCLOCK", "Tour 1/12 opens with Goal spotlighting Rival HP")
+	var pre_cap: CardWidget = screen._find_hand_card_widget(&"tut_power_spark")
+	_assert(pre_cap != null, "Power Spark is in scripted Turn 1 Tutorial Mini-Set hand")
 	screen._on_hand_card_primary_clicked(pre_cap.card.uid)
 	await _pump(1)
-	_assert(screen.engine.players[0].techniques_played_this_turn == 0, "Game actions are blocked until Intro Briefing is dismissed")
+	_assert(screen.engine.players[0].techniques_played_this_turn == 0, "Game actions are blocked until Tour finishes")
+	# Step forward & test ← Back button!
+	screen.tutorial_overlay.intro_continue_requested.emit()
+	await _pump(1)
+	_assert(screen.tutorial_overlay._title_lbl.text == "CARD COST (TOP-LEFT)", "Tour 2/12 spotlights CostPlate")
+	screen.tutorial_overlay.intro_back_requested.emit()
+	await _pump(1)
+	_assert(screen.tutorial_overlay._title_lbl.text == "WELCOME TO OVERCLOCK", "Back button steps backward to Tour 1/12 cleanly")
+	# Walk through all 12 single-element spotlight beats
+	var expected_titles: Array[String] = [
+		"CARD COST (TOP-LEFT)",
+		"CHANNEL VALUE (TOP-RIGHT)",
+		"ATTACK POWER (BOTTOM-LEFT)",
+		"GUARD VALUE (BOTTOM-RIGHT)",
+		"HERO SIGNATURE",
+		"ACTIONS (⚡)",
+		"CHARGE POOL (●)",
+		"YOUR CHAMBER",
+		"RIVAL STACK",
+		"TURN LOG",
+		"YOUR CYCLE & DRAW TO 4",
+	]
+	for t_title: String in expected_titles:
+		screen.tutorial_overlay.intro_continue_requested.emit()
+		await _pump(1)
+		_assert(screen.tutorial_overlay._title_lbl.text == t_title, "Tour beat spotlights: %s" % t_title)
 	screen.tutorial_overlay.intro_continue_requested.emit()
 	await _pump(2)
-	_assert(not screen.tutorial_overlay._is_intro_briefing, "Clicking Start Trial Match dismisses Intro Briefing")
 	_assert(screen.tutorial_stage == 0, "Starts at Step 1 (Technique / +1 Action)")
-	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 1 spotlights Arc Capacitor")
+	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 1 spotlights Power Spark")
 
-	# Step 1: Play Arc Capacitor FIRST (Actions & +1 Action) — verify wrong actions & dragging are blocked!
-	var cap_cw: CardWidget = screen._find_hand_card_widget(&"arc_capacitor")
-	_assert(cap_cw != null, "Arc Capacitor is in scripted Turn 1 hand")
+	# Step 1: Play Power Spark FIRST (Actions & +1 Action) — verify wrong actions & dragging are blocked!
+	var cap_cw: CardWidget = screen._find_hand_card_widget(&"tut_power_spark")
+	_assert(cap_cw != null, "Power Spark is in scripted Turn 1 hand")
 	_assert(not cap_cw.allow_drag_to_play, "Drag-to-play is disabled during guided tutorial steps")
 	screen._on_end_turn_pressed()
 	await _pump(1)
 	_assert(screen.engine.phase == DuelTypes.TurnPhase.MAIN and screen.tutorial_stage == 0, "Tutorial guardrail blocks End Turn on Step 1")
 	screen._on_hand_card_channel_clicked(cap_cw.card.uid)
 	await _pump(1)
-	_assert(screen.engine.players[0].total_charge() == 0, "Tutorial guardrail blocks Channeling Arc Capacitor on Step 1")
+	_assert(screen.engine.players[0].total_charge() == 0, "Tutorial guardrail blocks Channeling Power Spark on Step 1")
 	screen._on_hand_card_primary_clicked(cap_cw.card.uid)
 	await _pump(2)
 	_assert(screen.tutorial_stage == 1, "Advanced to Step 2 (Channel for Charge)")
-	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 2 spotlights Volt Uppercut Channel button")
+	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 2 spotlights Surge Bolt Channel button")
 
-	# Step 2: Channel Volt Uppercut SECOND
-	var v_cw: CardWidget = screen._find_hand_card_widget(&"volt_uppercut")
-	_assert(v_cw != null, "Volt Uppercut is in scripted Turn 1 hand")
+	# Step 2: Channel Surge Bolt SECOND
+	var v_cw: CardWidget = screen._find_hand_card_widget(&"tut_surge_bolt")
+	_assert(v_cw != null, "Surge Bolt is in scripted Turn 1 hand")
 	screen._on_hand_card_channel_clicked(v_cw.card.uid)
 	await _pump(2)
 	_assert(screen.tutorial_stage == 2, "Advanced to Step 3 (Attack & Style Sync)")
-	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 3 spotlights Core Slam")
+	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 3 spotlights Hex Slam")
 
-	# Step 3: Attack with Core Slam
-	var slam_cw: CardWidget = screen._find_hand_card_widget(&"core_slam")
-	_assert(slam_cw != null, "Core Slam is in scripted Turn 1 hand")
+	# Step 3: Attack with Hex Slam
+	var slam_cw: CardWidget = screen._find_hand_card_widget(&"tut_hex_slam")
+	_assert(slam_cw != null, "Hex Slam is in scripted Turn 1 hand")
 	screen._on_hand_card_primary_clicked(slam_cw.card.uid)
 	await _pump(4)
 	_assert(screen.tutorial_stage == 3, "Advanced to Step 4 (End Turn)")
@@ -88,34 +106,34 @@ func _run() -> void:
 	screen._on_end_turn_pressed()
 	await _pump(2)
 	_assert(screen.engine.phase == DuelTypes.TurnPhase.END_CHAMBER, "Entered END_CHAMBER phase")
-	_assert(screen.tutorial_stage == 4, "Advanced to Step 5 (Chamber Haymaker)")
-	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 5 spotlights Haymaker")
+	_assert(screen.tutorial_stage == 4, "Advanced to Step 5 (Chamber Ambush Blow)")
+	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 5 spotlights Ambush Blow")
 
-	# Step 5: Chamber Haymaker -> Kade takes Turn 2 and attacks Sera ONCE with 5-Power Quickdraw Lunge
-	var hay_cw: CardWidget = screen._find_hand_card_widget(&"haymaker")
-	_assert(hay_cw != null, "Haymaker is in hand for Chamber step")
+	# Step 5: Chamber Ambush Blow -> Rival Sera takes Turn 2 and attacks ONCE with 5-Power Ambush Blow
+	var hay_cw: CardWidget = screen._find_hand_card_widget(&"tut_ambush_blow")
+	_assert(hay_cw != null, "Ambush Blow is in hand for Chamber step")
 	screen._on_hand_card_primary_clicked(hay_cw.card.uid)
 	await _pump(6)
 
-	# Step 6: Single Multi-Card Guard against Kade's Quickdraw Lunge!
-	_assert(screen.engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD, "Kade attacked on Turn 2 entering COMBAT_GUARD")
-	_assert(int(screen.engine.combat_ctx.get("attack_power", 0)) >= 4, "Kade's tutorial attack is >= 4 Power")
+	# Step 6: Single Multi-Card Guard against Rival Sera's Ambush Blow!
+	_assert(screen.engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD, "Rival Sera attacked on Turn 2 entering COMBAT_GUARD")
+	_assert(int(screen.engine.combat_ctx.get("attack_power", 0)) >= 4, "Rival Sera's tutorial attack is >= 4 Power")
 	_assert(screen.tutorial_stage == 5, "Step 6 triggered during COMBAT_GUARD")
-	var g1_cw: CardWidget = screen._find_hand_card_widget(&"iron_stance")
-	_assert(g1_cw != null, "Iron Stance is in hand for Guard #1")
+	var g1_cw: CardWidget = screen._find_hand_card_widget(&"tut_iron_shielding")
+	_assert(g1_cw != null, "Iron Shielding is in hand for Guard #1")
 	screen._on_hand_card_primary_clicked(g1_cw.card.uid)
 	await _pump(2)
 	_assert(screen.tutorial_overlay._title_lbl.text == "MULTI-CARD GUARD", "Step 6b prompts Multi-Card Guard")
-	var g2_cw: CardWidget = screen._find_hand_card_widget(&"knuckle_check")
-	_assert(g2_cw != null, "Knuckle Check is in hand for Guard #2")
+	var g2_cw: CardWidget = screen._find_hand_card_widget(&"tut_foundry_strike")
+	_assert(g2_cw != null, "Foundry Strike is in hand for Guard #2")
 	screen._on_hand_card_primary_clicked(g2_cw.card.uid)
 	await _pump(2)
 	_assert(screen.tutorial_overlay._title_lbl.text == "CONFIRM YOUR GUARD", "Step 6c spotlights Confirm Guard button")
 	screen._on_confirm_guard_pressed()
 	await _pump(8)
 
-	# Verify Kade did NOT attack a second time — straight to Turn 3!
-	_assert(screen.engine.turn_number == 3 and screen.engine.active_player == 0, "Kade ended turn after 1 attack — straight to Player Turn 3")
+	# Verify Rival Sera did NOT attack a second time — straight to Turn 3!
+	_assert(screen.engine.turn_number == 3 and screen.engine.active_player == 0, "Rival Sera ended turn after 1 attack — straight to Player Turn 3")
 	_assert(screen.tutorial_stage == 6, "Advanced to Step 7 (Going 2nd: Surge Cell)")
 	var sc_cw: CardWidget = screen._find_hand_card_widget(&"surge_cell")
 	_assert(sc_cw != null, "Practice Surge Cell is granted in hand for Step 7")
@@ -128,15 +146,30 @@ func _run() -> void:
 	await _pump(2)
 	_assert(screen.engine.players[0].total_charge() == 1, "Channeling Surge Cell grants +1 Charge")
 	_assert(screen.tutorial_stage == 7, "Advanced to Step 8 (Signature)")
-	var r_cw: CardWidget = screen._find_hand_card_widget(&"reactor_vent")
-	_assert(r_cw != null, "Reactor Vent (+3 Charge) is still in hand for Step 8")
-	_assert(screen.tutorial_overlay._body_rtl.text.contains("Chan +3 on Reactor Vent"), "Step 8 text matches exact spotlighted card (Chan +3 on Reactor Vent)")
+	var r_cw: CardWidget = screen._find_hand_card_widget(&"tut_surge_bolt")
+	_assert(r_cw != null, "Surge Bolt (+3 Charge) is still in hand for Step 8")
+	_assert(screen.tutorial_overlay._body_rtl.text.contains("Chan +3 on Surge Bolt"), "Step 8 text matches exact spotlighted card (Chan +3 on Surge Bolt)")
 	screen._on_hand_card_channel_clicked(r_cw.card.uid)
 	await _pump(2)
 	_assert(screen.tutorial_overlay._target_ctrl == screen.sig_btn, "Step 8b spotlights Signature button")
 	screen._on_signature_pressed()
 	await _pump(4)
-	_assert(screen.tutorial_stage == 8, "Advanced to Free Play stage after Signature")
+	_assert(screen.tutorial_stage == 8, "Advanced to Step 9 (Channel Stack Setup) after Signature")
+	_assert(screen.tutorial_overlay._title_lbl.text == "CHANNEL STACK SETUP", "Step 9a prompts Channeling a 2nd card to demonstrate Channel Stack")
+	var st_cw: CardWidget = screen._get_first_hand_card_widget()
+	_assert(st_cw != null, "Card available in hand for Step 9 Channel Stack setup")
+	screen._on_hand_card_channel_clicked(st_cw.card.uid)
+	await _pump(2)
+	_assert(screen.tutorial_overlay._title_lbl.text == "END TURN TO STACK", "Step 9b prompts End Turn once 2 cards are Channeled")
+	screen._on_end_turn_pressed()
+	await _pump(2)
+	_assert(screen.engine.phase == DuelTypes.TurnPhase.END_CHANNEL_STACK, "Entered END_CHANNEL_STACK phase with 2 Channeled cards")
+	_assert(screen.tutorial_overlay._title_lbl.text == "ORDER YOUR CHANNEL STACK", "Step 9c teaches drag-to-order Channel Stack")
+	var ok_stack_btn := screen.arena_action_row.find_child("ConfirmChannelStackBtn", true, false) as Button
+	_assert(ok_stack_btn != null, "ConfirmChannelStackBtn is visible in END_CHANNEL_STACK")
+	ok_stack_btn.pressed.emit()
+	await _pump(4)
+	_assert(screen.tutorial_stage == 9, "Advanced to Free Play stage after confirming Channel Stack")
 	_assert(screen.tutorial_overlay._is_free_play, "TutorialOverlay switched to non-blocking free-play banner")
 
 	# Verify Exit Tutorial works at any time

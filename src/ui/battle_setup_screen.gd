@@ -726,7 +726,7 @@ func _refresh_preview() -> void:
 			ch_pill.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(p_bg, p_bd, 1, 6, 5, 1))
 			ch_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var ch_lbl := Label.new()
-			ch_lbl.text = "⚡+%d" % cdef.charge
+			ch_lbl.text = "●+%d" % cdef.charge
 			ch_lbl.add_theme_font_size_override("font_size", 13)
 			ch_lbl.add_theme_color_override("font_color", p_tx)
 			ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE

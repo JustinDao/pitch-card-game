@@ -131,8 +131,10 @@ func _run() -> void:
 		if cw_h == null:
 			continue
 		var rtl: RichTextLabel = cw_h.find_child("RulesRTL", true, false) as RichTextLabel
-		if rtl != null and float(rtl.get_content_height()) > rtl.size.y + 2.0:
-			clip_mismatches.append("%s (content=%d > box=%.0f)" % [String(cw_h.card.def.id), rtl.get_content_height(), rtl.size.y])
+		var body_p: Control = cw_h.find_child("RulesBodyPanel", true, false) as Control
+		var avail_h: float = (body_p.size.y - 6.0) if body_p != null else (rtl.size.y if rtl != null else 0.0)
+		if rtl != null and float(rtl.get_content_height()) > avail_h + 2.0:
+			clip_mismatches.append("%s (content=%d > box=%.0f)" % [String(cw_h.card.def.id), rtl.get_content_height(), avail_h])
 	test_holder.queue_free()
 	_assert(cw_ok == check_cards.size(), "All %d cards build CardWidget cleanly" % check_cards.size())
 	_assert(

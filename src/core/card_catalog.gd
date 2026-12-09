@@ -28,13 +28,13 @@ static func get_all_deck_cards() -> Array[CardDef]:
 	var result: Array[CardDef] = []
 	for k: Variant in _cards.keys():
 		var c: CardDef = _cards[k] as CardDef
-		if c != null and not c.is_ephemeral:
+		if c != null and not c.is_ephemeral and not c.is_tutorial_only:
 			result.append(c)
 	return result
 
 
 static func is_card_legal_for_hero(hero: HeroDef, card_def: CardDef) -> bool:
-	if hero == null or card_def == null or card_def.is_ephemeral:
+	if hero == null or card_def == null or card_def.is_ephemeral or card_def.is_tutorial_only:
 		return false
 	return (
 		card_def.style == hero.primary_style
@@ -1220,6 +1220,63 @@ static func _register_tokens() -> void:
 	)
 	coin.is_ephemeral = true
 	coin.ops = [{"when": "on_play", "op": "gain_self_charge"}]
+
+	# ---- TUTORIAL MINI-SET (7 simple tutorial-only cards, hidden from Deckbuilder/Codex) ----
+	var t_spark := _make_card(
+		&"tut_power_spark", "Power Spark", DuelTypes.Style.HEX, DuelTypes.CardType.TECHNIQUE,
+		0, 0, 2, 3, "Next Attack +1 Power."
+	)
+	t_spark.grants_action = true
+	t_spark.ops = [{"when": "on_play", "op": "buff_next_attack", "amount": 1}]
+	t_spark.is_tutorial_only = true
+	t_spark.art_path = "res://assets/art/cards/arc_capacitor.png"
+
+	var t_bolt := _make_card(
+		&"tut_surge_bolt", "Surge Bolt", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
+		2, 4, 2, 3, "Overclock: +2 Power."
+	)
+	t_bolt.overclock_power_per_stack = 2
+	t_bolt.is_tutorial_only = true
+	t_bolt.art_path = "res://assets/art/cards/volt_uppercut.png"
+
+	var t_slam := _make_card(
+		&"tut_hex_slam", "Hex Slam", DuelTypes.Style.HEX, DuelTypes.CardType.ATTACK,
+		3, 7, 3, 1, "Sync [Hex]: Costs 1 less Charge."
+	)
+	t_slam.sync_style = DuelTypes.Style.HEX
+	t_slam.sync_cost_reduction = 1
+	t_slam.is_tutorial_only = true
+	t_slam.art_path = "res://assets/art/cards/core_slam.png"
+
+	var t_ambush := _make_card(
+		&"tut_ambush_blow", "Ambush Blow", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
+		2, 5, 2, 2, "Chambered: +2 Power."
+	)
+	t_ambush.chambered_bonus_power = 2
+	t_ambush.is_tutorial_only = true
+	t_ambush.art_path = "res://assets/art/cards/haymaker.png"
+
+	var t_guard := _make_card(
+		&"tut_iron_shielding", "Iron Shielding", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
+		1, 3, 3, 2, ""
+	)
+	t_guard.is_tutorial_only = true
+	t_guard.art_path = "res://assets/art/cards/iron_stance.png"
+
+	var t_strike := _make_card(
+		&"tut_foundry_strike", "Foundry Strike", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
+		1, 4, 2, 2, ""
+	)
+	t_strike.is_tutorial_only = true
+	t_strike.art_path = "res://assets/art/cards/knuckle_check.png"
+
+	var t_jab := _make_card(
+		&"tut_quick_jab", "Quick Jab", DuelTypes.Style.BRAWL, DuelTypes.CardType.ATTACK,
+		0, 2, 2, 1, ""
+	)
+	t_jab.grants_action = true
+	t_jab.is_tutorial_only = true
+	t_jab.art_path = "res://assets/art/cards/street_jab.png"
 
 
 static func _register_heroes() -> void:

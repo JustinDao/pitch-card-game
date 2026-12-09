@@ -122,24 +122,21 @@ func start_tutorial_match() -> void:
 	turn_had_meaningful_action = false
 
 	var h0: HeroDef = CardCatalog.get_hero_def(&"sera")
-	var h1: HeroDef = CardCatalog.get_hero_def(&"kade")
+	var h1: HeroDef = CardCatalog.get_hero_def(&"sera")
+	# Identical 10-card Tutorial Mini-Set (simple vanilla + 1-keyword cards, reaches Cycle 2 fast!)
 	var p0_scripted_ids: Array[StringName] = [
-		# Turn 1 hand (4 cards): Channel Volt Uppercut -> Play Arc Capacitor -> Attack Core Slam -> Chamber Haymaker
-		&"volt_uppercut", &"arc_capacitor", &"core_slam", &"haymaker",
-		# Turn 2 draws (4 cards): Guard with Iron Stance -> Channel Reactor Vent -> Signature / Combo finish
-		&"iron_stance", &"reactor_vent", &"knuckle_check", &"guard_breaker",
-		# Remaining deck
-		&"knuckle_check", &"scrap_toss", &"concussive_hook", &"haymaker",
-		&"volt_uppercut", &"arc_capacitor", &"iron_stance", &"reactor_vent",
-		&"guard_breaker", &"core_slam", &"overdrive_meteor", &"stitched_medkit",
+		# Turn 1 hand (4 cards): Play Power Spark -> Channel Surge Bolt -> Attack Hex Slam -> Chamber Ambush Blow
+		&"tut_surge_bolt", &"tut_power_spark", &"tut_hex_slam", &"tut_ambush_blow",
+		# Turn 2 draws (4 cards): Guard with Iron Shielding + Foundry Strike -> Channel Surge Bolt -> Signature -> Channel Quick Jab (Channel Stack!)
+		&"tut_iron_shielding", &"tut_foundry_strike", &"tut_surge_bolt", &"tut_quick_jab",
+		# Remaining 2 cards (so Cycle 2 hits right after Turn 3 and you draw your Overclocked Surge Bolt!)
+		&"tut_iron_shielding", &"tut_foundry_strike",
 	]
 	var p1_scripted_ids: Array[StringName] = [
-		# Kade Turn 1 hand (used to guard Core Slam on Turn 1) + Turn 2 draws (Smoke Screen + Quickdraw Lunge = single 5-Pwr attack!)
-		&"smoke_screen", &"quickdraw_lunge", &"execution_wire", &"throat_seeker",
-		&"smoke_screen", &"quickdraw_lunge", &"mirage_riposte", &"chem_injector",
-		&"monowire_slash", &"nerve_strike", &"shadow_step", &"venomed_twin_cut",
-		&"toxin_surge", &"neural_tap", &"monowire_slash", &"smoke_screen",
-		&"nerve_strike", &"shadow_step", &"mirage_riposte", &"venomed_twin_cut",
+		# Exact same 10-card mirror deck for Rival Sera!
+		&"tut_iron_shielding", &"tut_foundry_strike", &"tut_ambush_blow", &"tut_surge_bolt",
+		&"tut_power_spark", &"tut_hex_slam", &"tut_quick_jab", &"tut_surge_bolt",
+		&"tut_iron_shielding", &"tut_foundry_strike",
 	]
 
 	var d0: Array[CardInstance] = CardCatalog.build_deck_from_ids(p0_scripted_ids, 0, 1)
@@ -158,7 +155,7 @@ func start_tutorial_match() -> void:
 	_draw_up_to_hand_size(0)
 	_draw_up_to_hand_size(1)
 
-	_log("Tutorial Match started: Sera vs Kade.")
+	_log("Tutorial Match started: Sera vs Rival Sera (10-Card Starter Set).")
 	_log("Turn 1 — Sera's turn.")
 	state_changed.emit()
 

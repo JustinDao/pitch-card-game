@@ -12,6 +12,7 @@ extends Resource
 @export_multiline var rules_text: String = ""
 @export var art_path: String = ""
 @export var is_ephemeral: bool = false
+@export var is_tutorial_only: bool = false
 @export var grants_action: bool = false
 @export var sync_grants_action: bool = false
 @export var on_hit_grants_action: bool = false

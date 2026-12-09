@@ -12,6 +12,7 @@ var is_online_match: bool = false
 var is_tutorial_match: bool = false
 var tutorial_stage: int = 0
 var _tutorial_intro_dismissed: bool = false
+var _tutorial_intro_step: int = 0
 var _tutorial_surge_cell_granted: bool = false
 var _tutorial_expected_action: String = ""
 var _tutorial_expected_uid: int = -1
@@ -51,6 +52,22 @@ var pending_channel_order_uids: Array[int] = []
 var _channel_stack_row: HBoxContainer = null
 var flush_chamber_checked: bool = false
 var codex_filter_style: int = -1 # -1 = All
+var codex_filter_type: int = -1 # -1 = All, 0 = Attack, 1 = Technique
+var codex_filter_cost: int = -1 # -1 = Any, 0/1/2/3 (3 = 3+)
+var codex_filter_charge: int = -1 # -1 = Any, 1/2/3
+var codex_filter_keyword: String = ""
+var codex_search_text: String = ""
+var codex_style_btns: Dictionary = {}
+var codex_search_edit: LineEdit
+var codex_type_opt: OptionButton
+var codex_cost_opt: OptionButton
+var codex_charge_opt: OptionButton
+var codex_kw_opt: OptionButton
+var _codex_entries: Array[Dictionary] = []
+var _codex_sorted_defs: Array[CardDef] = []
+var _codex_warm_idx: int = 0
+var _codex_warm_done: bool = false
+var _codex_empty_lbl: Label = null
 
 # UI Node references
 var outer_margin: MarginContainer
@@ -306,6 +323,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _codex_warm_done and DisplayServer.get_name() != "headless" and codex_grid != null:
+		_warm_codex_batch(4, 3000)
 	if hover_preview_panel != null and hover_preview_panel.visible:
 		_position_hover_preview()
 	if trauma > 0.0 and outer_margin != null:
@@ -523,11 +542,12 @@ func start_tutorial_match() -> void:
 	is_tutorial_match = true
 	tutorial_stage = 0
 	_tutorial_intro_dismissed = false
+	_tutorial_intro_step = 0
 	_tutorial_surge_cell_granted = false
 	HUMAN_IDX = 0
 	AI_IDX = 1
 	human_hero_id = &"sera"
-	ai_hero_id = &"kade"
+	ai_hero_id = &"sera"
 	human_goes_first = true
 	human_deck_card_ids.clear()
 
@@ -601,7 +621,7 @@ func _find_hand_card_widget(card_def_id: StringName) -> CardWidget:
 
 
 func _is_tutorial_action_allowed(action_kind: String, card_uid: int = -1) -> bool:
-	if not is_tutorial_match or tutorial_stage >= 8 or _tutorial_expected_action.is_empty():
+	if not is_tutorial_match or tutorial_stage >= 9 or _tutorial_expected_action.is_empty():
 		return true
 	if action_kind != _tutorial_expected_action:
 		if tutorial_overlay != null:
@@ -626,28 +646,154 @@ func _refresh_tutorial_overlay() -> void:
 		tutorial_overlay.visible = false
 		return
 
-	# Pre-game Quick Briefing: call out Goal, Charge resources, Signature, and End-of-Turn Draw-to-4 before any action!
+	# Pre-game One-by-One Spotlighted Tour (12 single-element beats with ← Back / Next →!)
 	if not _tutorial_intro_dismissed:
 		_tutorial_expected_action = "intro_continue"
 		_tutorial_expected_uid = -1
-		tutorial_overlay.show_intro_briefing(
-			"WELCOME TO OVERCLOCK",
-			"[color=#ffbe0b]• Goal:[/color] Drop your rival's HP to 0 (or run them out of cards to draw).\n\n" +
-			"[color=#ffbe0b]• Resources (Charge):[/color] Channel any card in hand to gain Charge and pay card costs. Channeled cards aren't lost — they cycle to the bottom of your deck, powering up Overclock cards for Cycle 2.\n\n" +
-			"[color=#ffbe0b]• Hero Signature:[/color] Every Hero has a reusable Signature attack you can fire once per turn with Charge — no card from hand required.\n\n" +
-			"[color=#ffbe0b]• End of Turn (Draw to 4):[/color] After attacking, you may stash 1 card in your Chamber and then draw back up to 4 cards — so spend your hand freely on offense or Guard!"
-		)
+		var sample_cw: CardWidget = _find_hand_card_widget(&"tut_hex_slam")
+		if sample_cw == null:
+			sample_cw = _get_first_hand_card_widget()
+		var sidebar_ok: bool = (right_sidebar_col != null and right_sidebar_col.visible)
+		match _tutorial_intro_step:
+			0:
+				tutorial_overlay.show_step(
+					"TOUR · 1 / 12",
+					"WELCOME TO OVERCLOCK",
+					"Drop Rival Sera's HP to 0 (or run her out of cards) to win. You both share the same simple 10-card starter deck!",
+					opp_hp_bar.get_parent() as Control if opp_hp_bar != null else top_status_lbl,
+					true,
+					"Next →",
+					false
+				)
+			1:
+				var cost_n: Control = sample_cw.find_child("CostPlate", true, false) as Control if sample_cw != null else null
+				tutorial_overlay.show_step(
+					"TOUR · 2 / 12",
+					"CARD COST (TOP-LEFT)",
+					"Top-Left shows the ● Charge Cost to play this card. When discounted by a bonus, it turns bright green!",
+					cost_n if cost_n != null else sample_cw,
+					true,
+					"Next →",
+					true
+				)
+			2:
+				var pitch_n: Control = sample_cw.find_child("PitchPlate", true, false) as Control if sample_cw != null else null
+				tutorial_overlay.show_step(
+					"TOUR · 3 / 12",
+					"CHANNEL VALUE (TOP-RIGHT)",
+					"Top-Right shows how much ● Charge you gain if you Channel this card from hand instead of playing it.",
+					pitch_n if pitch_n != null else sample_cw,
+					true,
+					"Next →",
+					true
+				)
+			3:
+				var pwr_n: Control = sample_cw.find_child("PowerPlate", true, false) as Control if sample_cw != null else null
+				tutorial_overlay.show_step(
+					"TOUR · 4 / 12",
+					"ATTACK POWER (BOTTOM-LEFT)",
+					"Bottom-Left shows ⚔ Attack Power — or TECH for non-attack utility cards.",
+					pwr_n if pwr_n != null else sample_cw,
+					true,
+					"Next →",
+					true
+				)
+			4:
+				var grd_n: Control = sample_cw.find_child("GuardPlate", true, false) as Control if sample_cw != null else null
+				tutorial_overlay.show_step(
+					"TOUR · 5 / 12",
+					"GUARD VALUE (BOTTOM-RIGHT)",
+					"Bottom-Right shows 🛡 Guard — how much incoming damage this card blocks when defending.",
+					grd_n if grd_n != null else sample_cw,
+					true,
+					"Next →",
+					true
+				)
+			5:
+				tutorial_overlay.show_step(
+					"TOUR · 6 / 12",
+					"HERO SIGNATURE",
+					"Your Hero's reusable Signature attack — fire it once per turn using ● Charge (no card from hand needed).",
+					sig_btn,
+					true,
+					"Next →",
+					true
+				)
+			6:
+				tutorial_overlay.show_step(
+					"TOUR · 7 / 12",
+					"ACTIONS (⚡)",
+					"You get 1 ⚡ Action per turn. Playing a card spends it, unless the card has ⚡ Chain!",
+					_hud_act_pill if _hud_act_pill != null else charge_box,
+					true,
+					"Next →",
+					true
+				)
+			7:
+				var chg_n: Control = charge_box.find_child("ChargePanel", true, false) as Control if charge_box != null else null
+				tutorial_overlay.show_step(
+					"TOUR · 8 / 12",
+					"CHARGE POOL (●)",
+					"Your current ● Charge for this turn. Unspent Charge clears when your turn ends.",
+					chg_n if chg_n != null else charge_box,
+					true,
+					"Next →",
+					true
+				)
+			8:
+				tutorial_overlay.show_step(
+					"TOUR · 9 / 12",
+					"YOUR CHAMBER",
+					"Stash 1 card face-down here at end of turn to Play or Guard later. If full, you can Flush the old card to Scrap to swap it out.",
+					chamber_holder,
+					true,
+					"Next →",
+					true
+				)
+			9:
+				var r_stack: Control = right_sidebar_col.find_child("RivalStackPanel", true, false) as Control if sidebar_ok else sidebar_toggle_btn
+				tutorial_overlay.show_step(
+					"TOUR · 10 / 12",
+					"RIVAL STACK",
+					"Tracks cards Rival Sera Channeled — so you can read what's cycling back into her deck.",
+					r_stack,
+					true,
+					"Next →",
+					true
+				)
+			10:
+				var t_log: Control = right_sidebar_col.find_child("TurnLogPanel", true, false) as Control if sidebar_ok else sidebar_toggle_btn
+				tutorial_overlay.show_step(
+					"TOUR · 11 / 12",
+					"TURN LOG",
+					"Lists every play this turn. Hover any card name in the log to inspect it!",
+					t_log,
+					true,
+					"Next →",
+					true
+				)
+			_:
+				var y_cyc: Control = right_sidebar_col.find_child("YourCyclePanel", true, false) as Control if sidebar_ok else sidebar_toggle_btn
+				tutorial_overlay.show_step(
+					"TOUR · 12 / 12",
+					"YOUR CYCLE & DRAW TO 4",
+					"Shows the exact order your Channeled cards return in Cycle 2. At end of turn, you always draw back up to 4 cards!",
+					y_cyc,
+					true,
+					"Start Trial Match →",
+					true
+				)
 		return
 
 	var human: PlayerState = engine.players[HUMAN_IDX]
 
-	# Step 6: Defending against Kade's 5-Power attack with Multi-Card Guard!
-	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX and tutorial_stage < 8:
+	# Step 6: Defending against Rival Sera's 5-Power attack with Multi-Card Guard!
+	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX and tutorial_stage < 9:
 		tutorial_stage = maxi(tutorial_stage, 5)
 		var atk_pwr: int = int(engine.combat_ctx.get("attack_power", 5))
 		var sel_guard: int = _compute_selected_guard_total(human)
 		if selected_guard_hand_uids.is_empty() and not selected_guard_chamber:
-			var g_cw: CardWidget = _find_hand_card_widget(&"iron_stance")
+			var g_cw: CardWidget = _find_hand_card_widget(&"tut_iron_shielding")
 			if g_cw == null:
 				g_cw = _get_first_hand_card_widget()
 			var g_name: String = g_cw.card.def.display_name if g_cw != null and g_cw.card != null else "a card"
@@ -655,30 +801,30 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "guard_toggle"
 			_tutorial_expected_uid = g_cw.card.uid if g_cw != null and g_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 6 / 8",
+				"STEP 6 / 9",
 				"DEFEND WITH GUARD",
-				"Kade is attacking for %d Power! Most cards have a blue Guard value in the bottom-right. Click %s (%d Guard) to block part of the hit." % [atk_pwr, g_name, g_val],
+				"Rival Sera is attacking for %d Power! Most cards have a blue Guard value in the bottom-right. Click %s (%d Guard) to block part of the hit." % [atk_pwr, g_name, g_val],
 				g_cw,
 				true
 			)
 		elif sel_guard < atk_pwr and human.hand.size() > selected_guard_hand_uids.size():
 			# Prompt a second card to teach Multi-Card Guard!
-			var g2_cw: CardWidget = _find_hand_card_widget(&"knuckle_check")
+			var g2_cw: CardWidget = _find_hand_card_widget(&"tut_foundry_strike")
 			if g2_cw == null or selected_guard_hand_uids.has(g2_cw.card.uid):
 				g2_cw = null
 				for i: int in range(hand_box.get_child_count()):
 					var sl := hand_box.get_child(i) as Control
 					if sl != null and sl.get_child_count() > 0:
 						var cand := sl.get_child(0) as CardWidget
-						if cand != null and cand.card != null and not selected_guard_hand_uids.has(cand.card.uid) and cand.card.def.id != &"reactor_vent":
+						if cand != null and cand.card != null and not selected_guard_hand_uids.has(cand.card.uid) and cand.card.def.id != &"tut_surge_bolt":
 							g2_cw = cand
 							break
 			var g2_name: String = g2_cw.card.def.display_name if g2_cw != null and g2_cw.card != null else "another card"
-			var g2_val: int = g2_cw.card.def.guard if g2_cw != null and g2_cw.card != null else 3
+			var g2_val: int = g2_cw.card.def.guard if g2_cw != null and g2_cw.card != null else 2
 			_tutorial_expected_action = "guard_toggle"
 			_tutorial_expected_uid = g2_cw.card.uid if g2_cw != null and g2_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 6 / 8",
+				"STEP 6 / 9",
 				"MULTI-CARD GUARD",
 				"You can block with more than 1 card! Click %s (%d Guard) too — together they reach %d Guard and block all %d damage." % [g2_name, g2_val, sel_guard + g2_val, atk_pwr],
 				g2_cw,
@@ -689,7 +835,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "confirm_guard"
 			_tutorial_expected_uid = -1
 			tutorial_overlay.show_step(
-				"STEP 6 / 8",
+				"STEP 6 / 9",
 				"CONFIRM YOUR GUARD",
 				"Full block! Cards used to Guard go to your Scrap pile (not your deck), protecting your HP. Click Guard to commit your defense.",
 				confirm_b,
@@ -697,44 +843,59 @@ func _refresh_tutorial_overlay() -> void:
 			)
 		return
 
-	# Rival's turn (non-guard): let player watch Kade clearly
+	# Rival's turn (non-guard): let player watch Rival Sera clearly
 	if engine.active_player != HUMAN_IDX:
-		tutorial_overlay.show_free_play("TUTORIAL · Kade's turn — watch his move...")
+		tutorial_overlay.show_free_play("TUTORIAL · Rival Sera's turn — watch her move...")
+		return
+
+	# Step 9c: End-of-Turn Channel Stack Ordering!
+	if engine.phase == DuelTypes.TurnPhase.END_CHANNEL_STACK and tutorial_stage < 9:
+		tutorial_stage = 8
+		var ok_b := arena_action_row.find_child("ConfirmChannelStackBtn", true, false) as Control
+		_tutorial_expected_action = "channel_order"
+		_tutorial_expected_uid = -1
+		tutorial_overlay.show_step(
+			"STEP 9 / 9",
+			"ORDER YOUR CHANNEL STACK",
+			"When you Channel 2+ cards in a turn, drag them left/right here to choose which card you'll draw FIRST in Cycle 2 (#1 is drawn first, tracked under YOUR CYCLE). Drag to reorder if you like, then click Confirm Channel Stack!",
+			ok_b if ok_b != null else _channel_stack_row,
+			true
+		)
 		return
 
 	# Step 5: End-of-Turn Chamber Step
 	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and tutorial_stage < 5:
 		tutorial_stage = 4
-		var ch_cw: CardWidget = _find_hand_card_widget(&"haymaker")
+		var ch_cw: CardWidget = _find_hand_card_widget(&"tut_ambush_blow")
 		if ch_cw == null:
 			ch_cw = _get_first_hand_card_widget()
 		_tutorial_expected_action = "chamber"
 		_tutorial_expected_uid = ch_cw.card.uid if ch_cw != null and ch_cw.card != null else -1
 		tutorial_overlay.show_step(
-			"STEP 5 / 8",
+			"STEP 5 / 9",
 			"STASH A CARD IN CHAMBER",
-			"At end of turn, you may place 1 card face-down in your Chamber (a 1-card reserve slot you can play or Guard with later). Click Haymaker to Chamber it — its Chambered bonus gives +2 Power!",
+			"At end of turn, you may place 1 card face-down in your Chamber (if it's already full, you can Flush the old card to Scrap to swap in a new one). Click Ambush Blow to Chamber it — its Chambered bonus gives +2 Power!",
 			ch_cw,
 			true
 		)
 		return
 
-	# Free-play phase once all 8 core mechanics have been taught
-	if tutorial_stage >= 8:
-		tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Kade to finish.")
+	# Free-play phase once all 9 core mechanics have been taught
+	if tutorial_stage >= 9:
+		tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Rival Sera to finish.")
 		return
 
 	# Turn 1 Main Phase guided beats (Step 1: Technique/+1 Action -> Step 2: Channel -> Step 3: Attack -> Step 4: End Turn)
 	if engine.turn_number == 1 and engine.phase == DuelTypes.TurnPhase.MAIN:
-		if human.techniques_played_this_turn == 0 and _find_hand_card_widget(&"arc_capacitor") != null:
+		if human.techniques_played_this_turn == 0 and _find_hand_card_widget(&"tut_power_spark") != null:
 			tutorial_stage = 0
-			var cap_cw: CardWidget = _find_hand_card_widget(&"arc_capacitor")
+			var cap_cw: CardWidget = _find_hand_card_widget(&"tut_power_spark")
 			_tutorial_expected_action = "play"
 			_tutorial_expected_uid = cap_cw.card.uid if cap_cw != null and cap_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 1 / 8",
+				"STEP 1 / 9",
 				"ACTIONS & +1 ACTION",
-				"You get 1 Action per turn. Playing a card normally spends it, but cards marked ⚡ Chain (some Techniques and some Attacks) refund your Action so you can chain combos! Click Arc Capacitor (0 Cost) to buff your next Attack (+1 Power).",
+				"You get 1 Action per turn. Playing a card normally spends it, but cards marked ⚡ Chain refund your Action so you can keep playing! Click Power Spark (0 Cost) to buff your next Attack (+1 Power).",
 				cap_cw,
 				true
 			)
@@ -742,28 +903,28 @@ func _refresh_tutorial_overlay() -> void:
 
 		if human.total_charge() == 0 and human.attacks_played_this_turn == 0:
 			tutorial_stage = 1
-			var v_cw: CardWidget = _find_hand_card_widget(&"volt_uppercut")
+			var v_cw: CardWidget = _find_hand_card_widget(&"tut_surge_bolt")
 			var ch_btn: Control = v_cw.find_child("ChannelBtn", true, false) as Control if v_cw != null else null
 			_tutorial_expected_action = "channel"
 			_tutorial_expected_uid = v_cw.card.uid if v_cw != null and v_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 2 / 8",
+				"STEP 2 / 9",
 				"CHANNEL FOR CHARGE",
-				"To pay for cards that cost Charge, you can Channel any card in hand. Click Chan +3 on Volt Uppercut — Channeled cards cycle to the bottom of your deck, and cards with Overclock get permanently stronger when they return!",
+				"To pay for cards that cost Charge, you can Channel any card in hand. Click Chan +3 on Surge Bolt — Channeled cards cycle to the bottom of your deck, and Overclock cards come back permanently stronger in Cycle 2!",
 				ch_btn if ch_btn != null else v_cw,
 				true
 			)
 			return
 
-		if human.attacks_played_this_turn == 0 and _find_hand_card_widget(&"core_slam") != null:
+		if human.attacks_played_this_turn == 0 and _find_hand_card_widget(&"tut_hex_slam") != null:
 			tutorial_stage = 2
-			var slam_cw: CardWidget = _find_hand_card_widget(&"core_slam")
+			var slam_cw: CardWidget = _find_hand_card_widget(&"tut_hex_slam")
 			_tutorial_expected_action = "play"
 			_tutorial_expected_uid = slam_cw.card.uid if slam_cw != null and slam_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 3 / 8",
+				"STEP 3 / 9",
 				"ATTACK & STYLE SYNC",
-				"Cards have a Syndicate Style (like Hex or Brawl). Sync [Hex] activates a bonus whenever you Channeled a Hex card this turn — cutting Core Slam's cost from 3 to 2! Click Core Slam to strike for 8 Power.",
+				"Cards have a Style (Hex or Brawl). Sync [Hex] activates whenever you Channeled a Hex card this turn — cutting Hex Slam's cost from 3 to 2! Click Hex Slam to strike for 8 Power.",
 				slam_cw,
 				true
 			)
@@ -773,7 +934,7 @@ func _refresh_tutorial_overlay() -> void:
 		_tutorial_expected_action = "end_turn"
 		_tutorial_expected_uid = -1
 		tutorial_overlay.show_step(
-			"STEP 4 / 8",
+			"STEP 4 / 9",
 			"END YOUR TURN & CYCLE",
 			"You're out of Actions! Click End Turn — Channeled cards stack to the bottom of your deck (tracked under YOUR CYCLE on the right) and you draw back up to 4 cards.",
 			end_turn_btn,
@@ -781,7 +942,7 @@ func _refresh_tutorial_overlay() -> void:
 		)
 		return
 
-	# Turn 3 (Player's 2nd turn): Teach Going-2nd Surge Cell, then Hero Signature, then take training wheels off!
+	# Turn 3 (Player's 2nd turn): Teach Going-2nd Surge Cell, Hero Signature, and Channel Stack Ordering!
 	if engine.turn_number >= 3 and engine.phase == DuelTypes.TurnPhase.MAIN:
 		if not _tutorial_surge_cell_granted:
 			_tutorial_surge_cell_granted = true
@@ -795,7 +956,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "channel"
 			_tutorial_expected_uid = sc_cw.card.uid if sc_cw != null and sc_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 7 / 8",
+				"STEP 7 / 9",
 				"BONUS LESSON: SURGE CELL",
 				"We added a practice Surge Cell to your hand! In regular matches, only the player going 2nd starts with one — it's an Ephemeral card (vanishes after use, cannot be Chambered) worth 4 Guard or +1 Charge. Click Chan +1 on Surge Cell to try it!",
 				sc_btn if sc_btn != null else sc_cw,
@@ -805,11 +966,38 @@ func _refresh_tutorial_overlay() -> void:
 
 		if human.signature_used_this_turn:
 			tutorial_stage = 8
-			tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Kade to finish.")
+			var non_eph_chan: int = 0
+			for cc: CardInstance in human.channel_zone:
+				if not cc.def.is_ephemeral:
+					non_eph_chan += 1
+			if non_eph_chan < 2 and not human.hand.is_empty():
+				var st_cw: CardWidget = _get_first_hand_card_widget()
+				var st_btn: Control = st_cw.find_child("ChannelBtn", true, false) as Control if st_cw != null else null
+				var st_name: String = st_cw.card.def.display_name if st_cw != null and st_cw.card != null else "a card"
+				var st_chg: int = st_cw.card.def.charge if st_cw != null and st_cw.card != null else 1
+				_tutorial_expected_action = "channel"
+				_tutorial_expected_uid = st_cw.card.uid if st_cw != null and st_cw.card != null else -1
+				tutorial_overlay.show_step(
+					"STEP 9 / 9",
+					"CHANNEL STACK SETUP",
+					"Even after attacking, you can Channel cards to stack them on the bottom of your deck and draw fresh cards! Click Chan +%d on %s so you have 2 Channeled cards to order." % [st_chg, st_name],
+					st_btn if st_btn != null else st_cw,
+					true
+				)
+			else:
+				_tutorial_expected_action = "end_turn"
+				_tutorial_expected_uid = -1
+				tutorial_overlay.show_step(
+					"STEP 9 / 9",
+					"END TURN TO STACK",
+					"You Channeled 2 cards this turn! Click End Turn to choose their exact draw order on the bottom of your deck.",
+					end_turn_btn,
+					true
+				)
 			return
 		tutorial_stage = 7
 		if human.total_charge() < human.hero.signature_cost:
-			var r_cw: CardWidget = _find_hand_card_widget(&"reactor_vent")
+			var r_cw: CardWidget = _find_hand_card_widget(&"tut_surge_bolt")
 			if r_cw == null:
 				# Pick highest-Charge card currently in hand so the prompt always matches reality!
 				var best_chg: int = -1
@@ -826,7 +1014,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "channel"
 			_tutorial_expected_uid = r_cw.card.uid if r_cw != null and r_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 8 / 8",
+				"STEP 8 / 9",
 				"POWER YOUR SIGNATURE",
 				"Every Hero has a Signature — a special attack you can use once per turn without spending a card from hand. Click Chan +%d on %s to get Charge for Sera's Piston Jab!" % [r_chg, r_name],
 				r_btn if r_btn != null else r_cw,
@@ -836,15 +1024,15 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "signature"
 			_tutorial_expected_uid = -1
 			tutorial_overlay.show_step(
-				"STEP 8 / 8",
+				"STEP 8 / 9",
 				"UNLEASH YOUR SIGNATURE",
-				"Click Signature to fire Piston Jab (3 Power) directly from your Hero! After this, the training wheels come off — use Channel, Sync, Guard, and Chamber to defeat Kade.",
+				"Click Signature to fire Piston Jab (3 Power) directly from your Hero!",
 				sig_btn,
 				true
 			)
 		return
 
-	tutorial_overlay.show_free_play("TUTORIAL · Defeat Kade to finish!")
+	tutorial_overlay.show_free_play("TUTORIAL · Defeat Rival Sera to finish!")
 
 
 # ---------------------------------------------------------------------------
@@ -909,7 +1097,14 @@ func _build_layout() -> void:
 	tutorial_overlay = TutorialOverlay.new()
 	tutorial_overlay.exit_tutorial_requested.connect(exit_tutorial)
 	tutorial_overlay.intro_continue_requested.connect(func() -> void:
-		_tutorial_intro_dismissed = true
+		_tutorial_intro_step += 1
+		if _tutorial_intro_step >= 12:
+			_tutorial_intro_dismissed = true
+		DuelAudio.play(&"ui_click", 0.0, 0.04)
+		_refresh_tutorial_overlay()
+	)
+	tutorial_overlay.intro_back_requested.connect(func() -> void:
+		_tutorial_intro_step = maxi(0, _tutorial_intro_step - 1)
 		DuelAudio.play(&"ui_click", 0.0, 0.04)
 		_refresh_tutorial_overlay()
 	)
@@ -924,6 +1119,7 @@ func _build_navigation_screens() -> void:
 	splash_menu.heroes_requested.connect(func() -> void: show_heroes_screen())
 	splash_menu.tutorial_requested.connect(start_tutorial_match)
 	splash_menu.deckbuilder_requested.connect(func() -> void: show_deckbuilder())
+	splash_menu.gallery_requested.connect(func() -> void: _open_codex_modal(-1))
 	splash_menu.settings_requested.connect(_open_settings_modal)
 	splash_menu.quit_requested.connect(func() -> void: get_tree().quit())
 	add_child(splash_menu)
@@ -1201,7 +1397,7 @@ func _build_top_opponent_bar(parent: VBoxContainer) -> void:
 	row.add_child(log_toggle_btn)
 
 	codex_btn = Button.new()
-	codex_btn.text = "Codex"
+	codex_btn.text = "Gallery"
 	_style_hud_button(codex_btn, 0.0, true)
 	codex_btn.pressed.connect(func() -> void: _open_codex_modal(-1))
 	row.add_child(codex_btn)
@@ -1391,7 +1587,7 @@ func _build_center_arena(parent: VBoxContainer) -> void:
 	drag_chan_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	drag_chan_zone.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.06, 0.20, 0.28, 0.72), Color("#22d3ee"), 2, 12, 10))
 	drag_chan_lbl = Label.new()
-	drag_chan_lbl.text = "⚡ CHANNEL"
+	drag_chan_lbl.text = "● CHANNEL"
 	drag_chan_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	drag_chan_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if disp_f != null:
@@ -1545,6 +1741,7 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 func _build_right_sidebar(parent: VBoxContainer) -> void:
 	# 1. TOP: Rival Public Channel Sections (Exact order inside each turn-section hidden!)
 	var rival_panel := PanelContainer.new()
+	rival_panel.name = "RivalStackPanel"
 	rival_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rival_panel.size_flags_stretch_ratio = 1.05
 	rival_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 8, 10))
@@ -1578,6 +1775,7 @@ func _build_right_sidebar(parent: VBoxContainer) -> void:
 
 	# 2. MIDDLE: Current Turn Combat Log (auto-resets each turn, hover card names to preview)
 	var turn_log_panel := PanelContainer.new()
+	turn_log_panel.name = "TurnLogPanel"
 	turn_log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	turn_log_panel.size_flags_stretch_ratio = 0.85
 	turn_log_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0e1422"), DuelTheme.BORDER_SUBTLE, 2, 8, 8))
@@ -1606,6 +1804,7 @@ func _build_right_sidebar(parent: VBoxContainer) -> void:
 
 	# 3. BOTTOM: Personal Cycle Tracker Ribbon (Exact ordered stack!)
 	var cycle_panel := PanelContainer.new()
+	cycle_panel.name = "YourCyclePanel"
 	cycle_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cycle_panel.size_flags_stretch_ratio = 1.05
 	cycle_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_BRASS, 2, 8, 10))
@@ -1846,28 +2045,34 @@ func _build_scrap_modal() -> void:
 func _build_codex_modal() -> void:
 	codex_modal = PanelContainer.new()
 	codex_modal.visible = false
+	codex_modal.z_index = 40
 	codex_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	codex_modal.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.04, 0.05, 0.09, 0.95), DuelTheme.BORDER_BRASS, 2, 0, 24))
+	codex_modal.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.04, 0.05, 0.09, 0.96), DuelTheme.BORDER_BRASS, 2, 0, 24))
 	add_child(codex_modal)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	codex_modal.add_child(vb)
 
+	# Row 1: Title + Style Filters + Close
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
+	header.add_theme_constant_override("separation", 6)
 	vb.add_child(header)
 
 	codex_title_lbl = Label.new()
-	codex_title_lbl.text = "CARD CODEX"
+	codex_title_lbl.text = "CARD GALLERY"
 	codex_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var disp_f: Font = DuelTheme.get_display_font()
+	if disp_f != null:
+		codex_title_lbl.add_theme_font_override("font", disp_f)
 	codex_title_lbl.add_theme_font_size_override("font_size", 22)
 	codex_title_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	header.add_child(codex_title_lbl)
 
+	codex_style_btns.clear()
 	for f_opt: Dictionary in [
 		{"st": -1, "lbl": "All"},
-		{"st": int(DuelTypes.Style.COMMON), "lbl": "Common (Any Hero)"},
+		{"st": int(DuelTypes.Style.COMMON), "lbl": "Common"},
 		{"st": int(DuelTypes.Style.HEX), "lbl": "Hex"},
 		{"st": int(DuelTypes.Style.BRAWL), "lbl": "Brawl"},
 		{"st": int(DuelTypes.Style.SHADOW), "lbl": "Shadow"},
@@ -1879,19 +2084,113 @@ func _build_codex_modal() -> void:
 		var st_val: int = int(f_opt["st"])
 		var fb := Button.new()
 		fb.text = String(f_opt["lbl"])
+		fb.custom_minimum_size = Vector2(0, 34)
 		if st_val >= 0:
-			fb.icon = DuelIcon.get_style_texture(st_val as DuelTypes.Style, 15)
+			fb.icon = DuelIcon.get_style_texture(st_val as DuelTypes.Style, 14)
 		fb.pressed.connect(func() -> void: _open_codex_modal(st_val))
 		header.add_child(fb)
+		codex_style_btns[st_val] = fb
 
 	var close_b := Button.new()
 	close_b.name = "CloseCodexBtn"
 	close_b.text = "Close (Esc)"
+	close_b.custom_minimum_size = Vector2(0, 34)
+	DuelTheme.style_action_button(close_b, &"neutral", false, 8, 12, 4)
 	close_b.pressed.connect(func() -> void:
 		codex_modal.visible = false
 		_restore_default_focus()
 	)
 	header.add_child(close_b)
+
+	# Row 2: Search + Type + Cost + Channel Charge + Keyword + Clear Filters
+	var filter_row := HBoxContainer.new()
+	filter_row.add_theme_constant_override("separation", 8)
+	vb.add_child(filter_row)
+
+	codex_search_edit = LineEdit.new()
+	codex_search_edit.placeholder_text = "Search card name or text..."
+	codex_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	codex_search_edit.custom_minimum_size = Vector2(220, 34)
+	codex_search_edit.text_changed.connect(func(new_t: String) -> void:
+		codex_search_text = new_t.strip_edges().to_lower()
+		_refresh_codex_grid()
+	)
+	filter_row.add_child(codex_search_edit)
+
+	codex_type_opt = OptionButton.new()
+	codex_type_opt.custom_minimum_size = Vector2(130, 34)
+	codex_type_opt.add_item("All Types", -1)
+	codex_type_opt.add_item("⚔ Attack", int(DuelTypes.CardType.ATTACK))
+	codex_type_opt.add_item("✦ Technique", int(DuelTypes.CardType.TECHNIQUE))
+	codex_type_opt.item_selected.connect(func(idx: int) -> void:
+		codex_filter_type = codex_type_opt.get_item_id(idx)
+		_refresh_codex_grid()
+	)
+	filter_row.add_child(codex_type_opt)
+
+	codex_cost_opt = OptionButton.new()
+	codex_cost_opt.custom_minimum_size = Vector2(118, 34)
+	codex_cost_opt.add_item("Any Cost", -1)
+	codex_cost_opt.add_item("● 0 Cost", 0)
+	codex_cost_opt.add_item("● 1 Cost", 1)
+	codex_cost_opt.add_item("● 2 Cost", 2)
+	codex_cost_opt.add_item("● 3+ Cost", 3)
+	codex_cost_opt.item_selected.connect(func(idx: int) -> void:
+		codex_filter_cost = codex_cost_opt.get_item_id(idx)
+		_refresh_codex_grid()
+	)
+	filter_row.add_child(codex_cost_opt)
+
+	codex_charge_opt = OptionButton.new()
+	codex_charge_opt.custom_minimum_size = Vector2(132, 34)
+	codex_charge_opt.add_item("Any Channel", -1)
+	codex_charge_opt.add_item("● +1 Charge", 1)
+	codex_charge_opt.add_item("● +2 Charge", 2)
+	codex_charge_opt.add_item("● +3 Charge", 3)
+	codex_charge_opt.item_selected.connect(func(idx: int) -> void:
+		codex_filter_charge = codex_charge_opt.get_item_id(idx)
+		_refresh_codex_grid()
+	)
+	filter_row.add_child(codex_charge_opt)
+
+	codex_kw_opt = OptionButton.new()
+	codex_kw_opt.custom_minimum_size = Vector2(148, 34)
+	var kw_opts: Array[String] = [
+		"Any Keyword", "Chain", "Counter", "Overclock", "Sync",
+		"Chambered", "On-Hit", "Shield", "Revenge", "Salvage", "Reforge", "Momentum",
+	]
+	for kw_s: String in kw_opts:
+		codex_kw_opt.add_item(kw_s)
+	codex_kw_opt.item_selected.connect(func(idx: int) -> void:
+		codex_filter_keyword = "" if idx == 0 else kw_opts[idx]
+		_refresh_codex_grid()
+	)
+	filter_row.add_child(codex_kw_opt)
+
+	var clear_f_btn := Button.new()
+	clear_f_btn.text = "Clear Filters"
+	clear_f_btn.custom_minimum_size = Vector2(0, 34)
+	DuelTheme.style_action_button(clear_f_btn, &"neutral", false, 8, 12, 4)
+	clear_f_btn.pressed.connect(func() -> void:
+		codex_filter_style = -1
+		codex_filter_type = -1
+		codex_filter_cost = -1
+		codex_filter_charge = -1
+		codex_filter_keyword = ""
+		codex_search_text = ""
+		if codex_search_edit != null:
+			codex_search_edit.text = ""
+		if codex_type_opt != null:
+			codex_type_opt.select(0)
+		if codex_cost_opt != null:
+			codex_cost_opt.select(0)
+		if codex_charge_opt != null:
+			codex_charge_opt.select(0)
+		if codex_kw_opt != null:
+			codex_kw_opt.select(0)
+		_refresh_codex_grid()
+	)
+	filter_row.add_child(clear_f_btn)
 
 	var sub := RichTextLabel.new()
 	sub.bbcode_enabled = true
@@ -2810,88 +3109,176 @@ func _make_arena_shield_tile(shield_val: int, ignore_sh: bool) -> PanelContainer
 
 func _make_signature_plaque(hero: HeroDef, atk_name: String, atk_pwr: int, sz: Vector2) -> PanelContainer:
 	var plaque := PanelContainer.new()
-	plaque.custom_minimum_size = sz
+	plaque.custom_minimum_size = Vector2(maxf(sz.x, 228.0), maxf(sz.y, 356.0))
 	plaque.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	plaque.clip_contents = true
-	plaque.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#141b2c"), hero.accent_color, 2, 10, 7))
+	plaque.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#121726"), hero.accent_color, 2, 10, 5))
 
+	var disp_f: Font = DuelTheme.get_display_font()
 	var vb := VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_BEGIN
-	vb.add_theme_constant_override("separation", 5)
+	vb.add_theme_constant_override("separation", 3)
 	plaque.add_child(vb)
 
-	# 1. Header: Signature Badge + Style Icon + Power
-	var hdr := HBoxContainer.new()
-	hdr.alignment = BoxContainer.ALIGNMENT_CENTER
-	hdr.add_theme_constant_override("separation", 5)
-	vb.add_child(hdr)
-	hdr.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 14.0))
-	hdr.add_child(DuelIcon.make_style(hero.primary_style, 13.0))
-	var tag := Label.new()
-	tag.text = "SIGNATURE"
-	tag.add_theme_font_size_override("font_size", 12)
-	tag.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-	hdr.add_child(tag)
+	# 1. Top Bar: [Cost Plate] | [Title + ✦ SIGNATURE] (matches CardWidget 4-corner frame!)
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 5)
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(top_bar)
 
-	var hdr_sp := Control.new()
-	hdr_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_child(hdr_sp)
-
-	var pwr_lbl := Label.new()
-	pwr_lbl.text = "%d PWR" % atk_pwr
-	var disp_f: Font = DuelTheme.get_display_font()
+	var orb_bg: Color
+	var orb_border: Color
+	match hero.signature_cost:
+		0:
+			orb_bg = Color("#334155")
+			orb_border = Color("#cbd5e1")
+		1:
+			orb_bg = Color("#a16207")
+			orb_border = Color("#fef08a")
+		2:
+			orb_bg = Color("#c2410c")
+			orb_border = Color("#fed7aa")
+		_:
+			orb_bg = Color("#b91c1c")
+			orb_border = Color("#fecaca")
+	var cost_plate := PanelContainer.new()
+	cost_plate.custom_minimum_size = Vector2(36.0, 34.0)
+	cost_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cost_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(orb_bg, orb_border, 2, 7, 0))
+	var cost_lbl := Label.new()
+	cost_lbl.text = "%d" % hero.signature_cost
+	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if disp_f != null:
-		pwr_lbl.add_theme_font_override("font", disp_f)
-	pwr_lbl.add_theme_font_size_override("font_size", 14)
-	pwr_lbl.add_theme_color_override("font_color", Color("#fb923c"))
-	hdr.add_child(pwr_lbl)
+		cost_lbl.add_theme_font_override("font", disp_f)
+	cost_lbl.add_theme_font_size_override("font_size", 21)
+	cost_lbl.add_theme_color_override("font_color", Color.WHITE)
+	cost_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	cost_lbl.add_theme_constant_override("shadow_offset_y", 2)
+	cost_plate.add_child(cost_lbl)
+	top_bar.add_child(cost_plate)
 
-	# 2. Title
+	var title_vb := VBoxContainer.new()
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_vb.add_theme_constant_override("separation", 1)
+	top_bar.add_child(title_vb)
+
 	var sn := Label.new()
 	sn.text = atk_name
 	sn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if disp_f != null:
 		sn.add_theme_font_override("font", disp_f)
-	sn.add_theme_font_size_override("font_size", 15)
+	sn.add_theme_font_size_override("font_size", 14)
 	sn.add_theme_color_override("font_color", Color.WHITE)
-	vb.add_child(sn)
+	title_vb.add_child(sn)
 
-	# 3. Art Plate
+	var sub_row := HBoxContainer.new()
+	sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	sub_row.add_theme_constant_override("separation", 4)
+	sub_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 12.0))
+	sub_row.add_child(DuelIcon.make_style(hero.primary_style, 11.0))
+	var tag := Label.new()
+	tag.text = hero.display_name.to_upper()
+	tag.add_theme_font_size_override("font_size", 10)
+	tag.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	sub_row.add_child(tag)
+	title_vb.add_child(sub_row)
+
+	# Symmetry spacer on top-right so title stays dead-center
+	var right_sp := Control.new()
+	right_sp.custom_minimum_size = Vector2(18.0, 1.0)
+	top_bar.add_child(right_sp)
+
+	# 2. Full 16:9 Art Plate (116px tall, matching CardWidget!)
 	var sig_tex: Texture2D = CardWidget.get_card_art_texture(hero.signature_art_path)
 	if sig_tex != null:
 		var art_frame := PanelContainer.new()
 		art_frame.clip_contents = true
 		art_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b101b"), hero.accent_color.darkened(0.15), 1, 6, 0))
 		var tr := TextureRect.new()
-		tr.custom_minimum_size = Vector2(0.0, 60.0)
+		tr.custom_minimum_size = Vector2(0.0, 116.0)
 		tr.texture = sig_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		art_frame.add_child(tr)
 		vb.add_child(art_frame)
 
-	# 4. Rules Box (explicit width + fixed height so RichTextLabel never inflates vertically)
+	# 3. Hearthstone-Style Centered Rules Box
 	var body_panel := PanelContainer.new()
 	body_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1220"), Color("#1e2b45"), 1, 6, 5))
+	body_panel.clip_contents = true
+	var body_sb := DuelTheme.make_box(Color("#101522"), Color("#222b42"), 1, 5, 4)
+	body_sb.content_margin_left = 6.0
+	body_sb.content_margin_right = 6.0
+	body_panel.add_theme_stylebox_override("panel", body_sb)
 	vb.add_child(body_panel)
+
+	var body_center := VBoxContainer.new()
+	body_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	body_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_panel.add_child(body_center)
 
 	var rules_rtl := RichTextLabel.new()
 	rules_rtl.bbcode_enabled = true
-	rules_rtl.fit_content = false
+	rules_rtl.fit_content = true
 	rules_rtl.scroll_active = false
 	rules_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rules_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rules_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rules_rtl.custom_minimum_size = Vector2(maxf(140.0, sz.x - 28.0), 56.0)
+	rules_rtl.custom_minimum_size = Vector2(196.0, 0.0)
 	rules_rtl.add_theme_font_size_override("normal_font_size", 14)
-	rules_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
+	rules_rtl.add_theme_font_size_override("bold_font_size", 14)
+	var bold_f: Font = DuelTheme.get_ui_bold_font()
+	if bold_f != null:
+		rules_rtl.add_theme_font_override("bold_font", bold_f)
+	rules_rtl.add_theme_constant_override("line_separation", 2)
+	rules_rtl.add_theme_constant_override("paragraph_separation", 5)
+	rules_rtl.add_theme_color_override("default_color", Color("#edf2f7"))
 	var clean_sig_txt: String = hero.signature_text.replace("⚡ Chain · ", "")
-	var formatted_sig: String = DuelIcon.format_syndicate_bbcode(clean_sig_txt, 12, true)
+	var formatted_sig: String = DuelIcon.format_syndicate_bbcode(clean_sig_txt, 14, true)
 	if hero.signature_grants_action:
-		formatted_sig = "[color=#6ee7b7]⚡ Chain[/color]\n" + formatted_sig
-	rules_rtl.text = formatted_sig
-	body_panel.add_child(rules_rtl)
+		formatted_sig = "[b][color=#6ee7b7]⚡ Chain[/color][/b]\n" + formatted_sig
+	rules_rtl.text = "[center]" + formatted_sig + "[/center]"
+	body_center.add_child(rules_rtl)
+
+	# 4. Bottom Stat Bar: [Bold Power Plate] | SIGNATURE
+	var footer_row := HBoxContainer.new()
+	footer_row.add_theme_constant_override("separation", 4)
+	footer_row.custom_minimum_size = Vector2(0.0, 32.0)
+	vb.add_child(footer_row)
+
+	var pwr_plate := PanelContainer.new()
+	pwr_plate.custom_minimum_size = Vector2(54.0, 32.0)
+	pwr_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#7c2d12"), Color("#fb923c"), 2, 7, 0))
+	var pwr_hb := HBoxContainer.new()
+	pwr_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pwr_hb.add_theme_constant_override("separation", 4)
+	pwr_hb.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_ATTACK, Color("#fdba74"), 13.0))
+	var pwr_num := Label.new()
+	pwr_num.text = "%d" % atk_pwr
+	if disp_f != null:
+		pwr_num.add_theme_font_override("font", disp_f)
+	pwr_num.add_theme_font_size_override("font_size", 19)
+	pwr_num.add_theme_color_override("font_color", Color.WHITE)
+	pwr_num.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	pwr_num.add_theme_constant_override("shadow_offset_y", 2)
+	pwr_hb.add_child(pwr_num)
+	pwr_plate.add_child(pwr_hb)
+	footer_row.add_child(pwr_plate)
+
+	var foot_lbl := Label.new()
+	foot_lbl.text = "SIGNATURE"
+	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	foot_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot_lbl.add_theme_font_size_override("font_size", 10)
+	foot_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	footer_row.add_child(foot_lbl)
+
+	var foot_sp := Control.new()
+	foot_sp.custom_minimum_size = Vector2(54.0, 1.0)
+	footer_row.add_child(foot_sp)
 
 	return plaque
 
@@ -2980,7 +3367,7 @@ func _refresh_rival_hand(rival: PlayerState) -> void:
 		sb.shadow_size = 3
 		back.add_theme_stylebox_override("panel", sb)
 		var inner := Label.new()
-		inner.text = "◆"
+		inner.text = "●"
 		inner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		inner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		inner.add_theme_font_size_override("font_size", 11)
@@ -3420,7 +3807,7 @@ func _refresh_ui() -> void:
 	var r_accent: Color = rival.hero.accent_color
 	var r_sig_cost: int = rival.get_signature_cost()
 	var r_can_sig: bool = engine.can_activate_signature(AI_IDX)
-	var r_sig_cost_str: String = "FREE" if r_sig_cost == 0 else ("⚡%d" % r_sig_cost)
+	var r_sig_cost_str: String = "FREE" if r_sig_cost == 0 else ("●%d" % r_sig_cost)
 	var r_sig_pill := PanelContainer.new()
 	r_sig_pill.custom_minimum_size = Vector2(0.0, 40.0)
 	r_sig_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -3564,7 +3951,7 @@ func _refresh_ui() -> void:
 	var can_sig: bool = engine.can_activate_signature(HUMAN_IDX)
 	var eff_sig_cost: int = human.get_signature_cost()
 	var h_accent: Color = human.hero.accent_color
-	var sig_cost_str: String = "FREE" if eff_sig_cost == 0 else ("⚡%d" % eff_sig_cost)
+	var sig_cost_str: String = "FREE" if eff_sig_cost == 0 else ("●%d" % eff_sig_cost)
 	sig_btn.text = "%s  [%s]" % [human.hero.signature_name.to_upper(), sig_cost_str]
 	if human.signature_used_this_turn:
 		sig_btn.text = "%s  ✓" % human.hero.signature_name.to_upper()
@@ -3667,6 +4054,7 @@ func _refresh_ui() -> void:
 	# Physical Charge Energy Core Rail (4 glowing sockets, expands if Charge > 4)
 	var tot_chg: int = human.total_charge()
 	var chg_panel := PanelContainer.new()
+	chg_panel.name = "ChargePanel"
 	chg_panel.custom_minimum_size = Vector2(0.0, 40.0)
 	chg_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wire_hud_tooltip(chg_panel, "Charge (%d)" % tot_chg, "Channel cards from your hand to generate Charge cores and pay card or Signature costs.", Color("#38bdf8"))
@@ -4086,7 +4474,7 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 			if atk_card != null:
 				var atk_cw := CardWidget.new()
-				atk_cw.setup(atk_card, atk_card.get_base_cost(), false, false, false, false, false, false, 1.0, false)
+				atk_cw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 1.0, false, atk_pwr)
 				_wire_card_hover(atk_cw, atk_card)
 				var do_lunge: bool = (not fast_ai and _last_animated_combat_card_uid != atk_card.uid)
 				if do_lunge:
@@ -4169,7 +4557,7 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 					stage_row.add_child(empty_guard)
 				else:
 					var g_scale: float = 0.80 if staged_items.size() <= 2 else (0.72 if staged_items.size() == 3 else 0.64)
-					var allow_unstage_drag: bool = not (is_tutorial_match and tutorial_stage < 8)
+					var allow_unstage_drag: bool = not (is_tutorial_match and tutorial_stage < 9)
 					for item: Dictionary in staged_items:
 						var sc: CardInstance = item["card"] as CardInstance
 						var from_ch: bool = bool(item["from_chamber"])
@@ -4227,14 +4615,18 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 				var confirm_btn := Button.new()
 				confirm_btn.name = "ConfirmGuardBtn"
-				confirm_btn.text = "Guard (%d)" % sel_guard if sel_guard > 0 else "Take Hit"
-				confirm_btn.custom_minimum_size = Vector2(180, 40)
+				confirm_btn.text = ("🛡  Guard (%d)" % sel_guard) if sel_guard > 0 else "Take Hit"
+				confirm_btn.custom_minimum_size = Vector2(180, 42)
+				confirm_btn.add_theme_font_size_override("font_size", 15)
+				DuelTheme.style_action_button(confirm_btn, &"info" if sel_guard > 0 else &"danger", true, 10, 16, 6)
 				confirm_btn.pressed.connect(_on_confirm_guard_pressed)
 				arena_action_row.add_child(confirm_btn)
 
 				if not selected_guard_hand_uids.is_empty() or selected_guard_chamber:
 					var clear_btn := Button.new()
 					clear_btn.text = "Clear"
+					clear_btn.custom_minimum_size = Vector2(88, 42)
+					DuelTheme.style_action_button(clear_btn, &"neutral", false, 10, 12, 6)
 					clear_btn.pressed.connect(func() -> void:
 						selected_guard_hand_uids.clear()
 						selected_guard_chamber = false
@@ -4333,8 +4725,14 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 					row.add_child(slot_v)
 
 				var ok_btn := Button.new()
+				ok_btn.name = "ConfirmChannelStackBtn"
 				ok_btn.text = "Confirm Channel Stack"
+				ok_btn.custom_minimum_size = Vector2(210, 42)
+				ok_btn.add_theme_font_size_override("font_size", 15)
+				DuelTheme.style_action_button(ok_btn, &"primary", true, 10, 16, 6)
 				ok_btn.pressed.connect(func() -> void:
+					if is_tutorial_match and tutorial_stage == 8:
+						tutorial_stage = 9
 					var uids_copy: Array[int] = pending_channel_order_uids.duplicate()
 					if engine.submit_channel_order(HUMAN_IDX, uids_copy) and is_online_match and net_mgr != null:
 						net_mgr.send_action("channel_order", {"uids": uids_copy})
@@ -4351,6 +4749,8 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 						if flush_chamber_checked else
 						"Flush %s" % human.chamber.def.display_name
 					)
+					flush_btn.custom_minimum_size = Vector2(0, 40)
+					DuelTheme.style_action_button(flush_btn, &"danger" if flush_chamber_checked else &"neutral", false, 10, 14, 6)
 					flush_btn.pressed.connect(func() -> void:
 						flush_chamber_checked = not flush_chamber_checked
 						_refresh_ui()
@@ -4359,7 +4759,9 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 				var skip_btn := Button.new()
 				skip_btn.text = "Done"
-				skip_btn.custom_minimum_size = Vector2(120, 38)
+				skip_btn.custom_minimum_size = Vector2(128, 40)
+				skip_btn.add_theme_font_size_override("font_size", 15)
+				DuelTheme.style_action_button(skip_btn, &"primary", true, 10, 16, 6)
 				skip_btn.pressed.connect(func() -> void:
 					var fl: bool = flush_chamber_checked
 					if engine.submit_chamber_step(HUMAN_IDX, fl, -1) and is_online_match and net_mgr != null:
@@ -4444,7 +4846,7 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 
 		if atk_card != null:
 			var acw := CardWidget.new()
-			acw.setup(atk_card, atk_card.get_base_cost(), false, false, false, false, false, false, 1.0, false)
+			acw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 1.0, false, atk_pwr)
 			_wire_card_hover(acw, atk_card)
 			clash.add_child(_wrap_animated_slot(acw, acw.custom_minimum_size, Vector2(-36.0, 0.0), Vector2(16.0, 0.0), should_anim))
 		else:
@@ -4540,7 +4942,7 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 		trow.add_child(aport["box"] as PanelContainer)
 
 		var tcw := CardWidget.new()
-		tcw.setup(t_card, t_card.get_base_cost(), false, false, false, false, false, false, 1.0, false)
+		tcw.setup(t_card, engine.get_card_effective_cost(act_p.idx, t_card), false, false, false, false, false, false, 1.0, false)
 		_wire_card_hover(tcw, t_card)
 		trow.add_child(_wrap_animated_slot(tcw, tcw.custom_minimum_size, Vector2(0.0, 24.0), Vector2(0.0, -6.0), should_anim))
 		return true
@@ -4593,6 +4995,17 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 	return false
 
 
+func _preview_card_power(p: PlayerState, c: CardInstance, from_chamber: bool) -> int:
+	if c == null or c.def.card_type != DuelTypes.CardType.ATTACK:
+		return -1
+	var pwr: int = c.get_base_power()
+	if from_chamber and c.def.chambered_bonus_power > 0:
+		pwr += c.def.chambered_bonus_power
+	if engine != null and engine.active_player == p.idx and engine.phase == DuelTypes.TurnPhase.MAIN and p.next_attack_bonus_power > 0:
+		pwr += p.next_attack_bonus_power
+	return pwr
+
+
 func _refresh_hand_and_chamber(human: PlayerState) -> void:
 	_clear_children(hand_box)
 	_clear_children(chamber_holder)
@@ -4622,9 +5035,9 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		var eff_cost: int = engine.get_card_effective_cost(HUMAN_IDX, c)
 		var can_play: bool = engine.can_play_card(HUMAN_IDX, c.uid)
 		var can_channel: bool = engine.can_channel_card(HUMAN_IDX, c.uid)
-		cw.allow_drag_to_play = ((can_play or can_channel) or is_human_guard) and not is_chamber_pick and not (is_tutorial_match and tutorial_stage < 8)
+		cw.allow_drag_to_play = ((can_play or can_channel) or is_human_guard) and not is_chamber_pick and not (is_tutorial_match and tutorial_stage < 9)
 		var can_chamber_this: bool = is_chamber_pick and engine.can_chamber_card(HUMAN_IDX, c.uid)
-		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, false, false, can_chamber_this, 1.0)
+		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, false, false, can_chamber_this, 1.0, true, _preview_card_power(human, c, false))
 		cw.primary_clicked.connect(_on_hand_card_primary_clicked)
 		cw.channel_clicked.connect(_on_hand_card_channel_clicked)
 		cw.drag_started.connect(_on_hand_card_drag_started)
@@ -4729,10 +5142,10 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		var ch_w := CardWidget.new()
 		var ch_cost: int = engine.get_card_effective_cost(HUMAN_IDX, human.chamber)
 		var ch_play: bool = engine.can_play_card(HUMAN_IDX, human.chamber.uid)
-		var allow_ch_drag: bool = is_human_guard and not (is_tutorial_match and tutorial_stage < 8)
+		var allow_ch_drag: bool = is_human_guard and not (is_tutorial_match and tutorial_stage < 9)
 		ch_w.allow_drag_reorder = allow_ch_drag
 		ch_w.allow_drag_to_play = allow_ch_drag
-		ch_w.setup(human.chamber, ch_cost, ch_play, false, is_human_guard, false, true, false, 1.0)
+		ch_w.setup(human.chamber, ch_cost, ch_play, false, is_human_guard, false, true, false, 1.0, true, _preview_card_power(human, human.chamber, true))
 		ch_w.primary_clicked.connect(_on_chamber_card_clicked)
 		if allow_ch_drag:
 			ch_w.drag_started.connect(_on_hand_card_drag_started)
@@ -4961,7 +5374,7 @@ func _sync_responsive_sidebar() -> void:
 
 
 func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
-	if is_tutorial_match and tutorial_stage < 8:
+	if is_tutorial_match and tutorial_stage < 9:
 		if tutorial_overlay != null:
 			tutorial_overlay.nudge()
 		return
@@ -5005,7 +5418,7 @@ func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
 		drag_play_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 	var ci: CardInstance = human.find_in_hand(card_uid)
 	if ci != null and drag_chan_lbl != null:
-		drag_chan_lbl.text = "⚡ CHANNEL +%d" % ci.def.charge
+		drag_chan_lbl.text = "● CHANNEL +%d" % ci.def.charge
 	_update_drag_drop_highlight(Vector2(-9999.0, -9999.0))
 
 
@@ -5277,7 +5690,7 @@ func _on_signature_pressed() -> void:
 
 
 func _on_undo_channel_pressed() -> void:
-	if is_tutorial_match and tutorial_stage < 8:
+	if is_tutorial_match and tutorial_stage < 9:
 		if tutorial_overlay != null:
 			tutorial_overlay.nudge()
 		return
@@ -5460,20 +5873,26 @@ func _run_ai_loop() -> void:
 
 
 func _step_tutorial_ai() -> bool:
-	# Script Kade's Turn 2 so he always launches ONE clean 5-Power Quickdraw Lunge (multi-card Guard lesson) and ends turn.
+	# Script Rival Sera's Turn 2 so she always launches ONE clean 5-Power Ambush Blow (multi-card Guard lesson) and ends turn.
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == AI_IDX:
 		var ai_p: PlayerState = engine.players[AI_IDX]
 		if ai_p.attacks_played_this_turn == 0:
-			var lunge: CardInstance = null
+			var striker: CardInstance = null
 			var fuel: CardInstance = null
 			for c: CardInstance in ai_p.hand:
-				if c.def.id == &"quickdraw_lunge" and lunge == null:
-					lunge = c
-				elif fuel == null or c.def.charge > fuel.def.charge:
+				if c.def.id == &"tut_ambush_blow" and striker == null:
+					striker = c
+			if striker == null:
+				# Fallback to highest-Power Attack in hand
+				for c: CardInstance in ai_p.hand:
+					if c.def.card_type == DuelTypes.CardType.ATTACK and (striker == null or c.def.power > striker.def.power):
+						striker = c
+			for c: CardInstance in ai_p.hand:
+				if c != striker and (fuel == null or c.def.charge > fuel.def.charge):
 					fuel = c
-			if lunge != null:
-				if engine.can_play_card(AI_IDX, lunge.uid):
-					return engine.play_card(AI_IDX, lunge.uid)
+			if striker != null:
+				if engine.can_play_card(AI_IDX, striker.uid):
+					return engine.play_card(AI_IDX, striker.uid)
 				if fuel != null and engine.can_channel_card(AI_IDX, fuel.uid):
 					return engine.channel_card(AI_IDX, fuel.uid)
 		return engine.begin_end_phase(AI_IDX)
@@ -5627,36 +6046,107 @@ func _open_scrap_modal(p_idx: int) -> void:
 func _open_codex_modal(style_filter: int) -> void:
 	_hide_hover_preview()
 	codex_filter_style = style_filter
-	_clear_children(codex_grid)
-	var all_defs: Array[CardDef] = CardCatalog.get_all_deck_cards()
-	all_defs.sort_custom(func(a: CardDef, b: CardDef) -> bool:
-		var a_has_art: bool = not a.art_path.is_empty()
-		var b_has_art: bool = not b.art_path.is_empty()
-		if a_has_art != b_has_art:
-			return a_has_art
-		if a.style != b.style:
-			return int(a.style) < int(b.style)
-		if a.cost != b.cost:
-			return a.cost < b.cost
-		return a.display_name < b.display_name
-	)
-	var shown: int = 0
-	for cdef: CardDef in all_defs:
-		if style_filter >= 0 and int(cdef.style) != style_filter:
-			continue
-		var dummy := CardInstance.new(0, cdef, 0)
-		var cw := CardWidget.new()
-		cw.setup(dummy, cdef.cost, false, false, false, false, false, false, 1.0)
-		_wire_keyword_tooltip(cw)
-		codex_grid.add_child(cw)
-		shown += 1
-
-	var filter_name: String = "All Styles" if style_filter < 0 else DuelTypes.style_name(style_filter as DuelTypes.Style)
-	codex_title_lbl.text = "CARD CODEX — %s (%d cards)" % [filter_name, shown]
+	_refresh_codex_grid()
 	codex_modal.visible = true
 	var close_b := codex_modal.find_child("CloseCodexBtn", true, false) as Button
 	if close_b != null:
 		close_b.grab_focus()
+
+
+func _warm_codex_batch(batch_size: int, max_usec: int = 0) -> void:
+	if _codex_warm_done or codex_grid == null:
+		return
+	var start_usec: int = Time.get_ticks_usec()
+	if _codex_sorted_defs.is_empty():
+		_codex_sorted_defs = CardCatalog.get_all_deck_cards()
+		_codex_sorted_defs.sort_custom(func(a: CardDef, b: CardDef) -> bool:
+			var a_has_art: bool = not a.art_path.is_empty()
+			var b_has_art: bool = not b.art_path.is_empty()
+			if a_has_art != b_has_art:
+				return a_has_art
+			if a.style != b.style:
+				return int(a.style) < int(b.style)
+			if a.cost != b.cost:
+				return a.cost < b.cost
+			return a.display_name < b.display_name
+		)
+	var end_idx: int = mini(_codex_warm_idx + batch_size, _codex_sorted_defs.size())
+	while _codex_warm_idx < end_idx:
+		var cdef: CardDef = _codex_sorted_defs[_codex_warm_idx]
+		var dummy := CardInstance.new(0, cdef, 0)
+		var cw := CardWidget.new()
+		cw.allow_hover_tilt = false
+		cw.setup(dummy, cdef.cost, false, false, false, false, false, false, 1.0, false)
+		_wire_keyword_tooltip(cw)
+		codex_grid.add_child(cw)
+		_codex_entries.append({
+			"def": cdef,
+			"widget": cw,
+			"hay": (cdef.display_name + " " + cdef.rules_text + " " + DuelTypes.style_name(cdef.style)).to_lower(),
+			"rules_lower": cdef.rules_text.to_lower(),
+		})
+		_codex_warm_idx += 1
+		if max_usec > 0 and (Time.get_ticks_usec() - start_usec) >= max_usec:
+			break
+	if _codex_warm_idx >= _codex_sorted_defs.size():
+		_codex_empty_lbl = Label.new()
+		_codex_empty_lbl.text = "No cards match your current filters — click Clear Filters to see all %d cards." % _codex_sorted_defs.size()
+		_codex_empty_lbl.add_theme_font_size_override("font_size", 16)
+		_codex_empty_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+		_codex_empty_lbl.visible = false
+		codex_grid.add_child(_codex_empty_lbl)
+		_codex_warm_done = true
+
+
+func _ensure_codex_cards_built() -> void:
+	if not _codex_warm_done:
+		_warm_codex_batch(999)
+
+
+func _refresh_codex_grid() -> void:
+	_ensure_codex_cards_built()
+	for st_key: Variant in codex_style_btns.keys():
+		var sb: Button = codex_style_btns[st_key] as Button
+		if sb != null:
+			var is_sel: bool = (int(st_key) == codex_filter_style)
+			DuelTheme.style_action_button(sb, &"accent" if is_sel else &"neutral", is_sel, 7, 10, 4)
+
+	var kw_lower: String = codex_filter_keyword.to_lower()
+	var shown: int = 0
+	for entry: Dictionary in _codex_entries:
+		var cdef: CardDef = entry["def"] as CardDef
+		var cw: CardWidget = entry["widget"] as CardWidget
+		var ok: bool = true
+		if codex_filter_style >= 0 and int(cdef.style) != codex_filter_style:
+			ok = false
+		elif codex_filter_type >= 0 and int(cdef.card_type) != codex_filter_type:
+			ok = false
+		elif codex_filter_cost >= 0:
+			if codex_filter_cost == 3:
+				if cdef.cost < 3:
+					ok = false
+			elif cdef.cost != codex_filter_cost:
+				ok = false
+		if ok and codex_filter_charge >= 0 and cdef.charge != codex_filter_charge:
+			ok = false
+		if ok and not kw_lower.is_empty():
+			if codex_filter_keyword == "Chain":
+				if not cdef.grants_action:
+					ok = false
+			elif not String(entry["rules_lower"]).contains(kw_lower):
+				ok = false
+		if ok and not codex_search_text.is_empty():
+			if not String(entry["hay"]).contains(codex_search_text):
+				ok = false
+		cw.visible = ok
+		if ok:
+			shown += 1
+
+	if _codex_empty_lbl != null:
+		_codex_empty_lbl.visible = (shown == 0)
+
+	var filter_name: String = "All Styles" if codex_filter_style < 0 else DuelTypes.style_name(codex_filter_style as DuelTypes.Style)
+	codex_title_lbl.text = "CARD GALLERY — %s (%d / %d)" % [filter_name, shown, _codex_entries.size()]
 
 
 func _toggle_log_modal() -> void:
@@ -5783,7 +6273,7 @@ func _show_game_over_modal() -> void:
 		DuelTheme.ACCENT_GOLD if (is_gauntlet_run and human_won) else (DuelTheme.ACCENT_PLAYABLE if human_won else DuelTheme.ACCENT_DANGER)
 	)
 	var oc_count: int = _count_human_overclocked_cards()
-	menu_modal_body.text = "%s\nCompleted in %d half-turns (~%d rounds).\n\n⚔ Damage Dealt: %d   •   💥 Biggest Turn: %d\n🛡 Full Blocks: %d   •   ⚡ Overclocked Cards: %d" % [
+	menu_modal_body.text = "%s\nCompleted in %d half-turns (~%d rounds).\n\n⚔ Damage Dealt: %d   •   💥 Biggest Turn: %d\n🛡 Full Blocks: %d   •   ★ Overclocked Cards: %d" % [
 		engine.win_reason,
 		engine.turn_number,
 		maxi(1, engine.turn_number / 2),

@@ -18,6 +18,7 @@ const FONT_UI_PATH: String = "res://assets/fonts/Inter-Variable.ttf"
 const FONT_DISPLAY_PATH: String = "res://assets/fonts/ChakraPetch-Bold.ttf"
 
 static var _ui_font_cache: Font = null
+static var _ui_bold_font_cache: Font = null
 static var _display_font_cache: Font = null
 
 
@@ -25,6 +26,18 @@ static func get_ui_font() -> Font:
 	if _ui_font_cache == null and ResourceLoader.exists(FONT_UI_PATH):
 		_ui_font_cache = load(FONT_UI_PATH) as Font
 	return _ui_font_cache
+
+
+static func get_ui_bold_font() -> Font:
+	if _ui_bold_font_cache == null:
+		var base_f: Font = get_ui_font()
+		if base_f != null:
+			var fv := FontVariation.new()
+			fv.base_font = base_f
+			# OpenType 'wght' tag (0x77676874 = 2003265652) = 700 Bold
+			fv.variation_opentype = { 2003265652: 700 }
+			_ui_bold_font_cache = fv
+	return _ui_bold_font_cache
 
 
 static func get_display_font() -> Font:
@@ -184,6 +197,15 @@ static func style_action_button(
 			hov_bd = Color("#7dd3fc")
 			txt = Color("#e0f2fe")
 			glow = Color(0.22, 0.74, 0.97, 0.26)
+			glow_sz = 7
+		&"arcane":
+			bg = Color("#2a1742")
+			hov_bg = Color("#3b215c")
+			prs_bg = Color("#1c0f2d")
+			bd = Color("#c084fc")
+			hov_bd = Color("#e9d5ff")
+			txt = Color("#f3e8ff")
+			glow = Color(0.75, 0.52, 0.99, 0.28)
 			glow_sz = 7
 		&"danger":
 			bg = Color("#45151c")

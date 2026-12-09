@@ -723,6 +723,7 @@ func _rebuild_pool_and_decklist() -> void:
 		var inst := CardInstance.new(uid_counter, cdef, 0)
 		uid_counter += 1
 		var cw := CardWidget.new()
+		cw.allow_hover_tilt = false
 		cw.setup(inst, cdef.cost, false, false, false, false, false, false, 1.0, true)
 		cw.primary_clicked.connect(func(_u: int) -> void: _adjust_card(cid, 1))
 		cw.card_hovered.connect(func(w: CardWidget) -> void: _show_keyword_tip(cdef, w))

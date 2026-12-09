@@ -7,6 +7,7 @@ signal battle_requested
 signal heroes_requested
 signal tutorial_requested
 signal deckbuilder_requested
+signal gallery_requested
 signal settings_requested
 signal quit_requested
 
@@ -14,6 +15,7 @@ var battle_btn: Button
 var heroes_btn: Button
 var tutorial_btn: Button
 var deckbuilder_btn: Button
+var gallery_btn: Button
 var settings_btn: Button
 var quit_btn: Button
 var crown_badge_lbl: Label
@@ -113,64 +115,79 @@ func _build_ui() -> void:
 		tr.texture = art_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.custom_minimum_size = Vector2(960, 376)
+		tr.custom_minimum_size = Vector2(920, 344)
 		art_frame.add_child(tr)
 
-	# Action Buttons Row (all using unified DuelTheme.style_action_button tiers)
+	# Row 1: Primary Game Modes (54px tactile CTAs)
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.add_theme_constant_override("separation", 14)
 	vb.add_child(btn_row)
 
 	battle_btn = Button.new()
 	battle_btn.text = "⚔  BATTLE"
-	battle_btn.custom_minimum_size = Vector2(182, 54)
+	battle_btn.custom_minimum_size = Vector2(204, 54)
 	battle_btn.add_theme_font_size_override("font_size", 19)
-	DuelTheme.style_action_button(battle_btn, &"primary", true, 12, 16, 8)
+	DuelTheme.style_action_button(battle_btn, &"primary", true, 12, 18, 8)
 	battle_btn.pressed.connect(func() -> void: battle_requested.emit())
 	btn_row.add_child(battle_btn)
 
 	heroes_btn = Button.new()
 	heroes_btn.name = "HeroesBtn"
 	heroes_btn.text = "★  HEROES"
-	heroes_btn.custom_minimum_size = Vector2(162, 54)
+	heroes_btn.custom_minimum_size = Vector2(180, 54)
 	heroes_btn.add_theme_font_size_override("font_size", 18)
-	DuelTheme.style_action_button(heroes_btn, &"info", true, 12, 14, 8)
+	DuelTheme.style_action_button(heroes_btn, &"info", true, 12, 16, 8)
 	heroes_btn.pressed.connect(func() -> void: heroes_requested.emit())
 	btn_row.add_child(heroes_btn)
 
 	deckbuilder_btn = Button.new()
 	deckbuilder_btn.text = "✦  DECKS"
-	deckbuilder_btn.custom_minimum_size = Vector2(158, 54)
+	deckbuilder_btn.custom_minimum_size = Vector2(176, 54)
 	deckbuilder_btn.add_theme_font_size_override("font_size", 18)
-	DuelTheme.style_action_button(deckbuilder_btn, &"accent", true, 12, 14, 8)
+	DuelTheme.style_action_button(deckbuilder_btn, &"accent", true, 12, 16, 8)
 	deckbuilder_btn.pressed.connect(func() -> void: deckbuilder_requested.emit())
 	btn_row.add_child(deckbuilder_btn)
 
+	gallery_btn = Button.new()
+	gallery_btn.name = "GalleryBtn"
+	gallery_btn.text = "▦  GALLERY"
+	gallery_btn.custom_minimum_size = Vector2(180, 54)
+	gallery_btn.add_theme_font_size_override("font_size", 18)
+	DuelTheme.style_action_button(gallery_btn, &"arcane", true, 12, 16, 8)
+	gallery_btn.pressed.connect(func() -> void: gallery_requested.emit())
+	btn_row.add_child(gallery_btn)
+
+	# Row 2: Secondary Utility Row (Tutorial, Settings, Quit — sleek 42px)
+	var util_row := HBoxContainer.new()
+	util_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	util_row.add_theme_constant_override("separation", 12)
+	vb.add_child(util_row)
+
 	tutorial_btn = Button.new()
 	tutorial_btn.name = "TutorialBtn"
-	tutorial_btn.text = "?  TUTORIAL"
-	tutorial_btn.custom_minimum_size = Vector2(160, 54)
-	tutorial_btn.add_theme_font_size_override("font_size", 17)
-	DuelTheme.style_action_button(tutorial_btn, &"neutral", true, 12, 14, 8)
+	tutorial_btn.text = "?  Tutorial"
+	tutorial_btn.custom_minimum_size = Vector2(152, 42)
+	tutorial_btn.add_theme_font_size_override("font_size", 15)
+	DuelTheme.style_action_button(tutorial_btn, &"neutral", false, 10, 14, 6)
 	tutorial_btn.pressed.connect(func() -> void: tutorial_requested.emit())
-	btn_row.add_child(tutorial_btn)
+	util_row.add_child(tutorial_btn)
 
 	settings_btn = Button.new()
 	settings_btn.text = "⚙  Settings"
-	settings_btn.custom_minimum_size = Vector2(132, 54)
-	settings_btn.add_theme_font_size_override("font_size", 16)
-	DuelTheme.style_action_button(settings_btn, &"neutral", false, 12, 12, 8)
+	settings_btn.custom_minimum_size = Vector2(142, 42)
+	settings_btn.add_theme_font_size_override("font_size", 15)
+	DuelTheme.style_action_button(settings_btn, &"neutral", false, 10, 14, 6)
 	settings_btn.pressed.connect(func() -> void: settings_requested.emit())
-	btn_row.add_child(settings_btn)
+	util_row.add_child(settings_btn)
 
 	quit_btn = Button.new()
 	quit_btn.text = "Quit"
-	quit_btn.custom_minimum_size = Vector2(92, 54)
-	quit_btn.add_theme_font_size_override("font_size", 16)
-	DuelTheme.style_action_button(quit_btn, &"neutral", false, 12, 12, 8)
+	quit_btn.custom_minimum_size = Vector2(110, 42)
+	quit_btn.add_theme_font_size_override("font_size", 15)
+	DuelTheme.style_action_button(quit_btn, &"neutral", false, 10, 14, 6)
 	quit_btn.pressed.connect(func() -> void: quit_requested.emit())
-	btn_row.add_child(quit_btn)
+	util_row.add_child(quit_btn)
 
 	CardCatalog.ensure_initialized()
 	refresh_counts()

@@ -157,7 +157,6 @@ static func format_syndicate_bbcode(raw_text: String, icon_px: int = 13, break_b
 		["Momentum 1:", "f472b6"],
 		["Momentum 2:", "f472b6"],
 		["Momentum 3:", "f472b6"],
-		["Momentum 3:", "f472b6"],
 		["Reforge", "fde047"],
 		["Ephemeral:", "cbd5e1"],
 		["Ignores Shield", "fca5a5"],
@@ -166,9 +165,15 @@ static func format_syndicate_bbcode(raw_text: String, icon_px: int = 13, break_b
 		var tok: String = String(kw[0])
 		var col_h: String = String(kw[1])
 		if out.contains(tok) and not out.contains("[color=#%s]%s[/color]" % [col_h, tok]):
-			out = out.replace(tok, "[color=#%s]%s[/color]" % [col_h, tok])
+			if break_before_keywords:
+				out = out.replace(tok, "[b][color=#%s]%s[/color][/b]" % [col_h, tok])
+			else:
+				out = out.replace(tok, "[color=#%s]%s[/color]" % [col_h, tok])
 	if out.contains("Sync ["):
-		out = out.replace("Sync [", "[color=#93c5fd]Sync[/color] [")
+		if break_before_keywords:
+			out = out.replace("Sync [", "[b][color=#93c5fd]Sync[/color][/b] [")
+		else:
+			out = out.replace("Sync [", "[color=#93c5fd]Sync[/color] [")
 
 	# 2. Inline Syndicate Style symbols + matching color tint
 	var specs: Array[Dictionary] = [

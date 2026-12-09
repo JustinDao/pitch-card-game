@@ -3,6 +3,7 @@ extends Control
 
 signal exit_tutorial_requested
 signal intro_continue_requested
+signal intro_back_requested
 
 var _target_ctrl: Control = null
 var _target_rect: Rect2 = Rect2()
@@ -24,6 +25,8 @@ var _step_lbl: Label
 var _title_lbl: Label
 var _body_rtl: RichTextLabel
 var _coach_exit_btn: Button
+var _intro_nav_row: HBoxContainer
+var _intro_back_btn: Button
 var _intro_continue_btn: Button
 var _is_intro_briefing: bool = false
 
@@ -128,20 +131,39 @@ func _build_ui() -> void:
 	_body_rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body_rtl.custom_minimum_size = Vector2(372, 0)
 	_body_rtl.add_theme_font_size_override("normal_font_size", 16)
+	_body_rtl.add_theme_font_size_override("bold_font_size", 16)
+	var tut_bold_f: Font = DuelTheme.get_ui_bold_font()
+	if tut_bold_f != null:
+		_body_rtl.add_theme_font_override("bold_font", tut_bold_f)
+	_body_rtl.add_theme_constant_override("line_separation", 4)
 	_body_rtl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
 	_body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cvb.add_child(_body_rtl)
 
+	_intro_nav_row = HBoxContainer.new()
+	_intro_nav_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_intro_nav_row.add_theme_constant_override("separation", 10)
+	_intro_nav_row.visible = false
+	cvb.add_child(_intro_nav_row)
+
+	_intro_back_btn = Button.new()
+	_intro_back_btn.name = "TutorialBackBtn"
+	_intro_back_btn.text = "← Back"
+	_intro_back_btn.visible = false
+	_intro_back_btn.custom_minimum_size = Vector2(104, 40)
+	_intro_back_btn.add_theme_font_size_override("font_size", 15)
+	DuelTheme.style_action_button(_intro_back_btn, &"secondary", false, 8, 14, 6)
+	_intro_back_btn.pressed.connect(func() -> void: intro_back_requested.emit())
+	_intro_nav_row.add_child(_intro_back_btn)
+
 	_intro_continue_btn = Button.new()
 	_intro_continue_btn.name = "TutorialStartBtn"
 	_intro_continue_btn.text = "Start Trial Match →"
-	_intro_continue_btn.visible = false
-	_intro_continue_btn.custom_minimum_size = Vector2(220, 42)
-	_intro_continue_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_intro_continue_btn.add_theme_font_size_override("font_size", 16)
-	DuelTheme.style_action_button(_intro_continue_btn, &"primary", true, 10, 18, 6)
+	_intro_continue_btn.custom_minimum_size = Vector2(190, 40)
+	_intro_continue_btn.add_theme_font_size_override("font_size", 15)
+	DuelTheme.style_action_button(_intro_continue_btn, &"primary", true, 10, 16, 6)
 	_intro_continue_btn.pressed.connect(func() -> void: intro_continue_requested.emit())
-	cvb.add_child(_intro_continue_btn)
+	_intro_nav_row.add_child(_intro_continue_btn)
 
 
 func _make_scrim_rect(col: Color) -> ColorRect:
@@ -163,7 +185,7 @@ func _on_scrim_clicked(event: InputEvent) -> void:
 		nudge()
 
 
-func show_intro_briefing(title: String, body_text: String) -> void:
+func show_intro_briefing(title: String, body_text: String, btn_text: String = "Next →") -> void:
 	visible = true
 	_is_free_play = false
 	_is_intro_briefing = true
@@ -177,7 +199,12 @@ func show_intro_briefing(title: String, body_text: String) -> void:
 	_top_banner_lbl.text = "TUTORIAL · BRIEFING"
 	_coach_panel.custom_minimum_size = Vector2(580, 0)
 	_coach_panel.visible = true
+	if _intro_nav_row != null:
+		_intro_nav_row.visible = true
+	if _intro_back_btn != null:
+		_intro_back_btn.visible = false
 	if _intro_continue_btn != null:
+		_intro_continue_btn.text = btn_text
 		_intro_continue_btn.visible = true
 	_update_layout()
 	call_deferred("_update_layout")
@@ -188,7 +215,9 @@ func show_step(
 	title: String,
 	body_text: String,
 	target_ctrl: Control,
-	block_outside: bool = true
+	block_outside: bool = true,
+	continue_btn_text: String = "",
+	show_back_btn: bool = false
 ) -> void:
 	visible = true
 	_is_free_play = false
@@ -202,13 +231,21 @@ func show_step(
 	_top_banner_lbl.text = "TUTORIAL · %s" % step_tag
 	_coach_panel.custom_minimum_size = Vector2(400, 0)
 	_coach_panel.visible = true
+	if _intro_nav_row != null:
+		_intro_nav_row.visible = not continue_btn_text.is_empty()
+	if _intro_back_btn != null:
+		_intro_back_btn.visible = show_back_btn and not continue_btn_text.is_empty()
 	if _intro_continue_btn != null:
-		_intro_continue_btn.visible = false
+		if not continue_btn_text.is_empty():
+			_intro_continue_btn.text = continue_btn_text
+			_intro_continue_btn.visible = true
+		else:
+			_intro_continue_btn.visible = false
 	_update_layout()
 	call_deferred("_update_layout")
 
 
-func show_free_play(banner_text: String = "TUTORIAL · Defeat Kade to finish!") -> void:
+func show_free_play(banner_text: String = "TUTORIAL · Defeat Rival Sera to finish!") -> void:
 	visible = true
 	_is_free_play = true
 	_is_intro_briefing = false
@@ -217,8 +254,8 @@ func show_free_play(banner_text: String = "TUTORIAL · Defeat Kade to finish!") 
 	_block_outside = false
 	_top_banner_lbl.text = banner_text
 	_coach_panel.visible = false
-	if _intro_continue_btn != null:
-		_intro_continue_btn.visible = false
+	if _intro_nav_row != null:
+		_intro_nav_row.visible = false
 	_set_scrims_visible(false)
 	_update_layout()
 	if _draw_layer != null:
