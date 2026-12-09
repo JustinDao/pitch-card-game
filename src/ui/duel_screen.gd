@@ -621,7 +621,7 @@ func _find_hand_card_widget(card_def_id: StringName) -> CardWidget:
 
 
 func _is_tutorial_action_allowed(action_kind: String, card_uid: int = -1) -> bool:
-	if not is_tutorial_match or tutorial_stage >= 9 or _tutorial_expected_action.is_empty():
+	if not is_tutorial_match or tutorial_stage >= 10 or _tutorial_expected_action.is_empty():
 		return true
 	if action_kind != _tutorial_expected_action:
 		if tutorial_overlay != null:
@@ -744,7 +744,7 @@ func _refresh_tutorial_overlay() -> void:
 				tutorial_overlay.show_step(
 					"TOUR · 9 / 12",
 					"YOUR CHAMBER",
-					"Stash 1 card face-down here at end of turn to Play or Guard later. If full, you can Flush the old card to Scrap to swap it out.",
+					"Stash 1 card face-down here at end of turn to Play or Guard later. If full, you can Flush the old card to the bottom of your deck to swap it out.",
 					chamber_holder,
 					true,
 					"Next →",
@@ -788,7 +788,7 @@ func _refresh_tutorial_overlay() -> void:
 	var human: PlayerState = engine.players[HUMAN_IDX]
 
 	# Step 6: Defending against Rival Sera's 5-Power attack with Multi-Card Guard!
-	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX and tutorial_stage < 9:
+	if engine.phase == DuelTypes.TurnPhase.COMBAT_GUARD and int(engine.combat_ctx.get("defender_idx", -1)) == HUMAN_IDX and tutorial_stage < 10:
 		tutorial_stage = maxi(tutorial_stage, 5)
 		var atk_pwr: int = int(engine.combat_ctx.get("attack_power", 5))
 		var sel_guard: int = _compute_selected_guard_total(human)
@@ -801,7 +801,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "guard_toggle"
 			_tutorial_expected_uid = g_cw.card.uid if g_cw != null and g_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 6 / 9",
+				"STEP 6 / 10",
 				"DEFEND WITH GUARD",
 				"Rival Sera is attacking for %d Power! Most cards have a blue Guard value in the bottom-right. Click %s (%d Guard) to block part of the hit." % [atk_pwr, g_name, g_val],
 				g_cw,
@@ -824,7 +824,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "guard_toggle"
 			_tutorial_expected_uid = g2_cw.card.uid if g2_cw != null and g2_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 6 / 9",
+				"STEP 6 / 10",
 				"MULTI-CARD GUARD",
 				"You can block with more than 1 card! Click %s (%d Guard) too — together they reach %d Guard and block all %d damage." % [g2_name, g2_val, sel_guard + g2_val, atk_pwr],
 				g2_cw,
@@ -835,7 +835,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "confirm_guard"
 			_tutorial_expected_uid = -1
 			tutorial_overlay.show_step(
-				"STEP 6 / 9",
+				"STEP 6 / 10",
 				"CONFIRM YOUR GUARD",
 				"Full block! Cards used to Guard go to your Scrap pile (not your deck), protecting your HP. Click Guard to commit your defense.",
 				confirm_b,
@@ -848,17 +848,37 @@ func _refresh_tutorial_overlay() -> void:
 		tutorial_overlay.show_free_play("TUTORIAL · Rival Sera's turn — watch her move...")
 		return
 
-	# Step 9c: End-of-Turn Channel Stack Ordering!
+	# Step 9c: End-of-Turn Channel Stack Ordering (spotlight whole Arena so cards are draggable, popup sits below button!)
 	if engine.phase == DuelTypes.TurnPhase.END_CHANNEL_STACK and tutorial_stage < 9:
 		tutorial_stage = 8
-		var ok_b := arena_action_row.find_child("ConfirmChannelStackBtn", true, false) as Control
+		var stack_target: Control = arena_panel_ref if arena_panel_ref != null else _channel_stack_row
 		_tutorial_expected_action = "channel_order"
 		_tutorial_expected_uid = -1
 		tutorial_overlay.show_step(
-			"STEP 9 / 9",
+			"STEP 9 / 10",
 			"ORDER YOUR CHANNEL STACK",
 			"When you Channel 2+ cards in a turn, drag them left/right here to choose which card you'll draw FIRST in Cycle 2 (#1 is drawn first, tracked under YOUR CYCLE). Drag to reorder if you like, then click Confirm Channel Stack!",
-			ok_b if ok_b != null else _channel_stack_row,
+			stack_target,
+			true,
+			"",
+			false,
+			true
+		)
+		return
+
+	# Step 10: Chamber Flush Explanation (right after confirming Channel Stack on Turn 3!)
+	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and tutorial_stage == 9:
+		var done_b := arena_action_row.find_child("ChamberDoneBtn", true, false) as Control
+		_tutorial_expected_action = "chamber_done"
+		_tutorial_expected_uid = -1
+		tutorial_overlay.show_step(
+			"STEP 10 / 10",
+			"FLUSHING YOUR CHAMBER",
+			"Since your Chamber already holds Ambush Blow, you can click Flush to send it to the bottom of your deck so you can Chamber a new card instead (note: Flushing does NOT trigger Overclock). For this tutorial, we won't flush it — click Done to keep Ambush Blow!",
+			done_b if done_b != null else arena_action_row,
+			true,
+			"",
+			false,
 			true
 		)
 		return
@@ -872,16 +892,16 @@ func _refresh_tutorial_overlay() -> void:
 		_tutorial_expected_action = "chamber"
 		_tutorial_expected_uid = ch_cw.card.uid if ch_cw != null and ch_cw.card != null else -1
 		tutorial_overlay.show_step(
-			"STEP 5 / 9",
+			"STEP 5 / 10",
 			"STASH A CARD IN CHAMBER",
-			"At end of turn, you may place 1 card face-down in your Chamber (if it's already full, you can Flush the old card to Scrap to swap in a new one). Click Ambush Blow to Chamber it — its Chambered bonus gives +2 Power!",
+			"At end of turn, you may place 1 card face-down in your Chamber (if it's full, you can Flush the old card to the bottom of your deck to swap in a new one). Click Ambush Blow to Chamber it — its Chambered bonus gives +2 Power!",
 			ch_cw,
 			true
 		)
 		return
 
-	# Free-play phase once all 9 core mechanics have been taught
-	if tutorial_stage >= 9:
+	# Free-play phase once all 10 core mechanics have been taught
+	if tutorial_stage >= 10:
 		tutorial_overlay.show_free_play("TUTORIAL · You've got it! Defeat Rival Sera to finish.")
 		return
 
@@ -893,7 +913,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "play"
 			_tutorial_expected_uid = cap_cw.card.uid if cap_cw != null and cap_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 1 / 9",
+				"STEP 1 / 10",
 				"ACTIONS & +1 ACTION",
 				"You get 1 Action per turn. Playing a card normally spends it, but cards marked ⚡ Chain refund your Action so you can keep playing! Click Power Spark (0 Cost) to buff your next Attack (+1 Power).",
 				cap_cw,
@@ -908,7 +928,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "channel"
 			_tutorial_expected_uid = v_cw.card.uid if v_cw != null and v_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 2 / 9",
+				"STEP 2 / 10",
 				"CHANNEL FOR CHARGE",
 				"To pay for cards that cost Charge, you can Channel any card in hand. Click Chan +3 on Surge Bolt — Channeled cards cycle to the bottom of your deck, and Overclock cards come back permanently stronger in Cycle 2!",
 				ch_btn if ch_btn != null else v_cw,
@@ -922,9 +942,9 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "play"
 			_tutorial_expected_uid = slam_cw.card.uid if slam_cw != null and slam_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 3 / 9",
+				"STEP 3 / 10",
 				"ATTACK & STYLE SYNC",
-				"Cards have a Style (Hex or Brawl). Sync [Hex] activates whenever you Channeled a Hex card this turn — cutting Hex Slam's cost from 3 to 2! Click Hex Slam to strike for 8 Power.",
+				"Cards belong to a Syndicate Style (like Sera's Hex or Brawl). Sync [Hex] activates whenever you Channeled a Hex card this turn — cutting Hex Slam's cost from 3 to 2! Click Hex Slam to strike for 8 Power.",
 				slam_cw,
 				true
 			)
@@ -934,7 +954,7 @@ func _refresh_tutorial_overlay() -> void:
 		_tutorial_expected_action = "end_turn"
 		_tutorial_expected_uid = -1
 		tutorial_overlay.show_step(
-			"STEP 4 / 9",
+			"STEP 4 / 10",
 			"END YOUR TURN & CYCLE",
 			"You're out of Actions! Click End Turn — Channeled cards stack to the bottom of your deck (tracked under YOUR CYCLE on the right) and you draw back up to 4 cards.",
 			end_turn_btn,
@@ -942,7 +962,7 @@ func _refresh_tutorial_overlay() -> void:
 		)
 		return
 
-	# Turn 3 (Player's 2nd turn): Teach Going-2nd Surge Cell, Hero Signature, and Channel Stack Ordering!
+	# Turn 3 (Player's 2nd turn): Teach Going-2nd Surge Cell, Hero Signature, Channel Stack Ordering, and Chamber Flushing!
 	if engine.turn_number >= 3 and engine.phase == DuelTypes.TurnPhase.MAIN:
 		if not _tutorial_surge_cell_granted:
 			_tutorial_surge_cell_granted = true
@@ -956,7 +976,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "channel"
 			_tutorial_expected_uid = sc_cw.card.uid if sc_cw != null and sc_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 7 / 9",
+				"STEP 7 / 10",
 				"BONUS LESSON: SURGE CELL",
 				"We added a practice Surge Cell to your hand! In regular matches, only the player going 2nd starts with one — it's an Ephemeral card (vanishes after use, cannot be Chambered) worth 4 Guard or +1 Charge. Click Chan +1 on Surge Cell to try it!",
 				sc_btn if sc_btn != null else sc_cw,
@@ -978,7 +998,7 @@ func _refresh_tutorial_overlay() -> void:
 				_tutorial_expected_action = "channel"
 				_tutorial_expected_uid = st_cw.card.uid if st_cw != null and st_cw.card != null else -1
 				tutorial_overlay.show_step(
-					"STEP 9 / 9",
+					"STEP 9 / 10",
 					"CHANNEL STACK SETUP",
 					"Even after attacking, you can Channel cards to stack them on the bottom of your deck and draw fresh cards! Click Chan +%d on %s so you have 2 Channeled cards to order." % [st_chg, st_name],
 					st_btn if st_btn != null else st_cw,
@@ -988,7 +1008,7 @@ func _refresh_tutorial_overlay() -> void:
 				_tutorial_expected_action = "end_turn"
 				_tutorial_expected_uid = -1
 				tutorial_overlay.show_step(
-					"STEP 9 / 9",
+					"STEP 9 / 10",
 					"END TURN TO STACK",
 					"You Channeled 2 cards this turn! Click End Turn to choose their exact draw order on the bottom of your deck.",
 					end_turn_btn,
@@ -1014,7 +1034,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "channel"
 			_tutorial_expected_uid = r_cw.card.uid if r_cw != null and r_cw.card != null else -1
 			tutorial_overlay.show_step(
-				"STEP 8 / 9",
+				"STEP 8 / 10",
 				"POWER YOUR SIGNATURE",
 				"Every Hero has a Signature — a special attack you can use once per turn without spending a card from hand. Click Chan +%d on %s to get Charge for Sera's Piston Jab!" % [r_chg, r_name],
 				r_btn if r_btn != null else r_cw,
@@ -1024,7 +1044,7 @@ func _refresh_tutorial_overlay() -> void:
 			_tutorial_expected_action = "signature"
 			_tutorial_expected_uid = -1
 			tutorial_overlay.show_step(
-				"STEP 8 / 9",
+				"STEP 8 / 10",
 				"UNLEASH YOUR SIGNATURE",
 				"Click Signature to fire Piston Jab (3 Power) directly from your Hero!",
 				sig_btn,
@@ -4752,17 +4772,24 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 					flush_btn.custom_minimum_size = Vector2(0, 40)
 					DuelTheme.style_action_button(flush_btn, &"danger" if flush_chamber_checked else &"neutral", false, 10, 14, 6)
 					flush_btn.pressed.connect(func() -> void:
+						if is_tutorial_match and tutorial_stage == 9:
+							if tutorial_overlay != null:
+								tutorial_overlay.nudge()
+							return
 						flush_chamber_checked = not flush_chamber_checked
 						_refresh_ui()
 					)
 					arena_action_row.add_child(flush_btn)
 
 				var skip_btn := Button.new()
+				skip_btn.name = "ChamberDoneBtn"
 				skip_btn.text = "Done"
 				skip_btn.custom_minimum_size = Vector2(128, 40)
 				skip_btn.add_theme_font_size_override("font_size", 15)
 				DuelTheme.style_action_button(skip_btn, &"primary", true, 10, 16, 6)
 				skip_btn.pressed.connect(func() -> void:
+					if is_tutorial_match and tutorial_stage == 9:
+						tutorial_stage = 10
 					var fl: bool = flush_chamber_checked
 					if engine.submit_chamber_step(HUMAN_IDX, fl, -1) and is_online_match and net_mgr != null:
 						net_mgr.send_action("chamber_step", {"flush": fl, "uid": -1})

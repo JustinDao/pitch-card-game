@@ -167,9 +167,18 @@ func _run() -> void:
 	_assert(screen.tutorial_overlay._title_lbl.text == "ORDER YOUR CHANNEL STACK", "Step 9c teaches drag-to-order Channel Stack")
 	var ok_stack_btn := screen.arena_action_row.find_child("ConfirmChannelStackBtn", true, false) as Button
 	_assert(ok_stack_btn != null, "ConfirmChannelStackBtn is visible in END_CHANNEL_STACK")
+	_assert(screen.tutorial_overlay._prefer_below, "Step 9 places tutorial popup below Channel Stack so cards stay unobstructed & draggable")
 	ok_stack_btn.pressed.emit()
+	await _pump(2)
+	_assert(screen.engine.phase == DuelTypes.TurnPhase.END_CHAMBER, "Entered END_CHAMBER after confirming Channel Stack")
+	_assert(screen.tutorial_stage == 9, "Advanced to Step 10 (Flushing Your Chamber)")
+	_assert(screen.tutorial_overlay._title_lbl.text == "FLUSHING YOUR CHAMBER", "Step 10 explains Chamber Flushing & Overclock rule")
+	_assert(screen.tutorial_overlay._body_rtl.text.contains("NOT trigger Overclock"), "Step 10 clarifies Flushing does NOT trigger Overclock")
+	var done_btn := screen.arena_action_row.find_child("ChamberDoneBtn", true, false) as Button
+	_assert(done_btn != null, "ChamberDoneBtn is visible in Step 10")
+	done_btn.pressed.emit()
 	await _pump(4)
-	_assert(screen.tutorial_stage == 9, "Advanced to Free Play stage after confirming Channel Stack")
+	_assert(screen.tutorial_stage == 10, "Advanced to Free Play stage after Step 10 Chamber Done")
 	_assert(screen.tutorial_overlay._is_free_play, "TutorialOverlay switched to non-blocking free-play banner")
 
 	# Verify Exit Tutorial works at any time

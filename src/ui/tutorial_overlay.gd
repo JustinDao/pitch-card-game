@@ -9,6 +9,7 @@ var _target_ctrl: Control = null
 var _target_rect: Rect2 = Rect2()
 var _has_target: bool = false
 var _block_outside: bool = false
+var _prefer_below: bool = false
 var _is_free_play: bool = false
 var _pulse_time: float = 0.0
 var _nudge_flash: float = 0.0
@@ -217,13 +218,15 @@ func show_step(
 	target_ctrl: Control,
 	block_outside: bool = true,
 	continue_btn_text: String = "",
-	show_back_btn: bool = false
+	show_back_btn: bool = false,
+	prefer_below: bool = false
 ) -> void:
 	visible = true
 	_is_free_play = false
 	_is_intro_briefing = false
 	_target_ctrl = target_ctrl
 	_block_outside = block_outside
+	_prefer_below = prefer_below
 	_step_lbl.text = step_tag
 	_title_lbl.text = title
 	_body_rtl.custom_minimum_size = Vector2(372, 0)
@@ -353,7 +356,7 @@ func _update_layout() -> void:
 
 	var cx: float = clampf(_target_rect.get_center().x - coach_sz.x * 0.5, 16.0, vp.x - coach_sz.x - 16.0)
 	var arrow_gap: float = 42.0
-	var place_above: bool = (_target_rect.get_center().y > vp.y * 0.45)
+	var place_above: bool = (not _prefer_below) and (_target_rect.get_center().y > vp.y * 0.45)
 	if place_above and (y0 - arrow_gap - coach_sz.y) >= 54.0:
 		_arrow_from_top = true
 		_coach_panel.position = Vector2(cx, y0 - arrow_gap - coach_sz.y)
