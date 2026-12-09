@@ -4731,9 +4731,11 @@ func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
 		drag_drop_overlay.visible = false
 		return
 	drag_drop_overlay.visible = true
-	drag_play_zone.visible = can_p
-	drag_chan_zone.visible = can_c
-	var ci: CardInstance = engine.players[HUMAN_IDX].find_hand_card(card_uid)
+	drag_play_zone.visible = true
+	drag_chan_zone.visible = true
+	drag_play_zone.modulate.a = 1.0 if can_p else 0.0
+	drag_chan_zone.modulate.a = 1.0 if can_c else 0.0
+	var ci: CardInstance = engine.players[HUMAN_IDX].find_in_hand(card_uid)
 	if ci != null and drag_chan_lbl != null:
 		drag_chan_lbl.text = "⚡ CHANNEL +%d" % ci.def.charge
 	_update_drag_drop_highlight(Vector2(-9999.0, -9999.0))
@@ -4742,12 +4744,14 @@ func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
 func _update_drag_drop_highlight(gpos: Vector2) -> void:
 	if drag_drop_overlay == null or not drag_drop_overlay.visible:
 		return
-	var over_play: bool = drag_play_zone.visible and drag_play_zone.get_global_rect().has_point(gpos)
-	var over_chan: bool = drag_chan_zone.visible and drag_chan_zone.get_global_rect().has_point(gpos)
-	if drag_play_zone.visible:
+	var play_active: bool = drag_play_zone.visible and drag_play_zone.modulate.a > 0.5
+	var chan_active: bool = drag_chan_zone.visible and drag_chan_zone.modulate.a > 0.5
+	var over_play: bool = play_active and drag_play_zone.get_global_rect().has_point(gpos)
+	var over_chan: bool = chan_active and drag_chan_zone.get_global_rect().has_point(gpos)
+	if play_active:
 		var p_bg := Color(0.08, 0.34, 0.22, 0.90) if over_play else Color(0.05, 0.18, 0.13, 0.68)
 		drag_play_zone.add_theme_stylebox_override("panel", DuelTheme.make_box(p_bg, DuelTheme.ACCENT_PLAYABLE, 3 if over_play else 2, 12, 10))
-	if drag_chan_zone.visible:
+	if chan_active:
 		var c_bg := Color(0.08, 0.30, 0.42, 0.90) if over_chan else Color(0.05, 0.16, 0.24, 0.68)
 		drag_chan_zone.add_theme_stylebox_override("panel", DuelTheme.make_box(c_bg, Color("#22d3ee"), 3 if over_chan else 2, 12, 10))
 
@@ -4796,8 +4800,10 @@ func _apply_hand_fan(instant: bool = false) -> void:
 
 func _on_hand_card_drag_ended(card_uid: int, gpos: Vector2) -> void:
 	var was_overlay_vis: bool = (drag_drop_overlay != null and drag_drop_overlay.visible)
-	var over_chan: bool = was_overlay_vis and drag_chan_zone.visible and drag_chan_zone.get_global_rect().has_point(gpos)
-	var over_play: bool = was_overlay_vis and drag_play_zone.visible and (
+	var chan_active: bool = was_overlay_vis and drag_chan_zone.visible and drag_chan_zone.modulate.a > 0.5
+	var play_active: bool = was_overlay_vis and drag_play_zone.visible and drag_play_zone.modulate.a > 0.5
+	var over_chan: bool = chan_active and drag_chan_zone.get_global_rect().has_point(gpos)
+	var over_play: bool = play_active and (
 		drag_play_zone.get_global_rect().has_point(gpos)
 		or (not over_chan and arena_panel_ref != null and arena_panel_ref.get_global_rect().has_point(gpos))
 	)

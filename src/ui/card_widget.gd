@@ -338,7 +338,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	add_theme_stylebox_override("panel", card_sb)
 
 	var root_vbox := VBoxContainer.new()
-	root_vbox.add_theme_constant_override("separation", 3)
+	root_vbox.add_theme_constant_override("separation", 2)
 	root_vbox.mouse_filter = Control.MOUSE_FILTER_PASS
 	add_child(root_vbox)
 
@@ -379,7 +379,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 		pips = "●"
 
 	var pitch_strip := Panel.new()
-	pitch_strip.custom_minimum_size = Vector2(0.0, maxf(4.0, roundf(5.0 * compact_scale)))
+	pitch_strip.custom_minimum_size = Vector2(0.0, maxf(3.0, roundf(3.0 * compact_scale)))
 	pitch_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var strip_sb := StyleBoxFlat.new()
 	strip_sb.bg_color = pitch_col
@@ -390,115 +390,139 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	pitch_strip.add_theme_stylebox_override("panel", strip_sb)
 	root_vbox.add_child(pitch_strip)
 
-	# 1. Full-Width Title Row (above icons so long card names never clip)
+	# 1. Top 4-Corner Header Bar: [COST Plate] | Title + Style | [PITCH Plate]
 	var disp_f: Font = DuelTheme.get_display_font()
-	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 4)
-	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	title_row.mouse_filter = Control.MOUSE_FILTER_PASS
-	root_vbox.add_child(title_row)
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 5)
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	root_vbox.add_child(top_bar)
 
-	var title_lbl := Label.new()
-	title_lbl.text = card.def.display_name
-	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_lbl.clip_text = true
-	if disp_f != null:
-		title_lbl.add_theme_font_override("font", disp_f)
-	var name_len: int = card.def.display_name.length()
-	var base_title_sz: float = 16.0
-	if name_len >= 20:
-		base_title_sz = 14.0
-	elif name_len >= 17:
-		base_title_sz = 15.0
-	title_lbl.add_theme_font_size_override("font_size", maxi(12, int(roundf(base_title_sz * compact_scale))))
-	title_lbl.add_theme_color_override("font_color", Color.WHITE)
-	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title_row.add_child(title_lbl)
-
-	if card.overclock_stacks > 0:
-		var oc_lbl := Label.new()
-		oc_lbl.text = "⚡+%d" % card.overclock_stacks
-		oc_lbl.add_theme_font_size_override("font_size", maxi(9, int(roundf(10.5 * compact_scale))))
-		oc_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-		oc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		title_row.add_child(oc_lbl)
-
-	# 2. Resource & Style Strip: Cost Orb | Style | [Charge Pips + Value]
-	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 4)
-	sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_vbox.add_child(sub_row)
-
-	var cost_badge := PanelContainer.new()
-	var orb_sz: float = maxf(20.0, roundf(24.0 * compact_scale))
-	cost_badge.custom_minimum_size = Vector2(orb_sz, orb_sz)
+	# Top-Left: Bold Cost Plate (Static 4-step Heat Ramp, no "COST" text)
+	var cost_w: float = maxf(30.0, roundf(36.0 * compact_scale))
+	var cost_h: float = maxf(30.0, roundf(34.0 * compact_scale))
 	var orb_bg: Color
 	var orb_border: Color
 	match effective_cost:
 		0:
-			orb_bg = Color("#475569")
+			orb_bg = Color("#334155")
 			orb_border = Color("#cbd5e1")
 		1:
-			orb_bg = Color("#ca8a04")
+			orb_bg = Color("#a16207")
 			orb_border = Color("#fef08a")
 		2:
-			orb_bg = Color("#ea580c")
+			orb_bg = Color("#c2410c")
 			orb_border = Color("#fed7aa")
 		_:
-			orb_bg = Color("#dc2626")
+			orb_bg = Color("#b91c1c")
 			orb_border = Color("#fecaca")
-	cost_badge.add_theme_stylebox_override(
-		"panel",
-		DuelTheme.make_box(orb_bg, orb_border, 2, int(roundf(orb_sz * 0.5)), 0)
-	)
-	cost_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cost_plate := PanelContainer.new()
+	cost_plate.custom_minimum_size = Vector2(cost_w, cost_h)
+	cost_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cost_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(orb_bg, orb_border, 2, 7, 0))
+	cost_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var cost_lbl := Label.new()
 	cost_lbl.text = "%d" % effective_cost
 	cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cost_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if disp_f != null:
 		cost_lbl.add_theme_font_override("font", disp_f)
-	cost_lbl.add_theme_font_size_override("font_size", maxi(12, int(roundf(15.0 * compact_scale))))
+	cost_lbl.add_theme_font_size_override("font_size", maxi(15, int(roundf(21.0 * compact_scale))))
 	cost_lbl.add_theme_color_override("font_color", Color.WHITE)
+	cost_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	cost_lbl.add_theme_constant_override("shadow_offset_y", 2)
 	cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost_badge.add_child(cost_lbl)
-	sub_row.add_child(cost_badge)
+	cost_plate.add_child(cost_lbl)
+	top_bar.add_child(cost_plate)
 
-	var sub_font_sz: int = maxi(10, int(roundf(12.0 * compact_scale)))
-	var icon_sz: float = maxf(12.0, roundf(14.0 * compact_scale))
+	# Top-Center: Card Name + Syndicate Style Row
+	var title_vb := VBoxContainer.new()
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_vb.add_theme_constant_override("separation", 1)
+	title_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(title_vb)
 
-	sub_row.add_child(DuelIcon.make_style(card.def.style, icon_sz))
+	var title_lbl := Label.new()
+	title_lbl.text = card.def.display_name
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.clip_text = true
+	if disp_f != null:
+		title_lbl.add_theme_font_override("font", disp_f)
+	var name_len: int = card.def.display_name.length()
+	var base_title_sz: float = 14.5
+	if name_len >= 18:
+		base_title_sz = 12.0
+	elif name_len >= 15:
+		base_title_sz = 13.0
+	title_lbl.add_theme_font_size_override("font_size", maxi(11, int(roundf(base_title_sz * compact_scale))))
+	title_lbl.add_theme_color_override("font_color", Color.WHITE)
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_vb.add_child(title_lbl)
+
+	var style_row := HBoxContainer.new()
+	style_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	style_row.add_theme_constant_override("separation", 3)
+	style_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_vb.add_child(style_row)
+
+	var sub_font_sz: int = maxi(9, int(roundf(10.5 * compact_scale)))
+	var icon_sz: float = maxf(10.0, roundf(12.0 * compact_scale))
+	style_row.add_child(DuelIcon.make_style(card.def.style, icon_sz))
 	var style_lbl := Label.new()
 	style_lbl.text = DuelTypes.style_name(card.def.style).to_upper()
 	style_lbl.add_theme_font_size_override("font_size", sub_font_sz)
 	style_lbl.add_theme_color_override("font_color", style_col.lightened(0.28))
-	sub_row.add_child(style_lbl)
+	style_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	style_row.add_child(style_lbl)
 
 	if card.def.has_chamber_counter():
-		sub_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_COUNTER, DuelTheme.ACCENT_GOLD, icon_sz))
+		style_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.TYPE_COUNTER, DuelTheme.ACCENT_GOLD, icon_sz))
+	if card.overclock_stacks > 0:
+		var oc_lbl := Label.new()
+		oc_lbl.text = "⚡+%d" % card.overclock_stacks
+		oc_lbl.add_theme_font_size_override("font_size", maxi(9, int(roundf(10.0 * compact_scale))))
+		oc_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+		oc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		style_row.add_child(oc_lbl)
 
-	var sub_spacer := Control.new()
-	sub_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sub_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sub_row.add_child(sub_spacer)
+	# Top-Right: Bold Channel / Pitch Plate (+N + Pips)
+	var pitch_w: float = maxf(32.0, roundf(38.0 * compact_scale))
+	var pitch_plate := PanelContainer.new()
+	pitch_plate.custom_minimum_size = Vector2(pitch_w, cost_h)
+	pitch_plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pitch_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(pitch_bg, pitch_col, 2, 7, 1))
+	pitch_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pitch_vb := VBoxContainer.new()
+	pitch_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pitch_vb.add_theme_constant_override("separation", -2)
+	pitch_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pitch_plate.add_child(pitch_vb)
 
-	var chg_badge := PanelContainer.new()
-	var chg_sb := DuelTheme.make_box(pitch_bg, pitch_col, 1, 9, 2)
-	chg_sb.content_margin_left = 6.0
-	chg_sb.content_margin_right = 6.0
-	chg_badge.add_theme_stylebox_override("panel", chg_sb)
-	chg_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var chg_lbl := Label.new()
-	chg_lbl.text = "%s +%d" % [pips, card.def.charge]
-	chg_lbl.add_theme_font_size_override("font_size", maxi(10, int(roundf(11.5 * compact_scale))))
-	chg_lbl.add_theme_color_override("font_color", pitch_txt_col)
-	chg_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chg_badge.add_child(chg_lbl)
-	sub_row.add_child(chg_badge)
+	var pitch_num := Label.new()
+	pitch_num.text = "+%d" % card.def.charge
+	pitch_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if disp_f != null:
+		pitch_num.add_theme_font_override("font", disp_f)
+	pitch_num.add_theme_font_size_override("font_size", maxi(13, int(roundf(16.5 * compact_scale))))
+	pitch_num.add_theme_color_override("font_color", Color.WHITE)
+	pitch_num.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	pitch_num.add_theme_constant_override("shadow_offset_y", 1)
+	pitch_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pitch_vb.add_child(pitch_num)
 
-	# 3. Widescreen Art Plate (512x288 Painterly Texture with Vector Emblem Fallback + Foil Shader)
-	var art_h: float = roundf(80.0 * compact_scale)
+	var pitch_pips := Label.new()
+	pitch_pips.text = pips
+	pitch_pips.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pitch_pips.add_theme_font_size_override("font_size", maxi(7, int(roundf(8.5 * compact_scale))))
+	pitch_pips.add_theme_color_override("font_color", pitch_txt_col)
+	pitch_pips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pitch_vb.add_child(pitch_pips)
+	top_bar.add_child(pitch_plate)
+
+	# 3. Widescreen Art Plate (Near-exact 16:9 512x288 fit at 214px width = 116px tall!)
+	var art_h: float = roundf(116.0 * compact_scale)
 	var art_frame := PanelContainer.new()
 	art_frame.clip_contents = true
 	art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -573,11 +597,16 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	var body_panel := PanelContainer.new()
 	body_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_panel.clip_contents = true
-	body_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#101522"), Color("#222b42"), 1, 5, 4))
+	body_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#101522"), Color("#222b42"), 1, 5, 3))
 	body_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root_vbox.add_child(body_panel)
 
-	var base_rules_sz: float = 12.5 if (card.def.rules_text.length() >= 62 or (card.def.grants_action and card.def.rules_text.length() >= 52)) else 13.5
+	var eff_rules_len: int = card.def.rules_text.length() + (10 if card.def.grants_action else 0)
+	var base_rules_sz: float = 13.5
+	if eff_rules_len >= 66:
+		base_rules_sz = 12.0
+	elif eff_rules_len >= 48:
+		base_rules_sz = 12.5
 	var rules_font_sz: int = maxi(11, int(roundf(base_rules_sz * compact_scale)))
 	var rules_icon_sz: int = maxi(12, int(roundf(14.0 * compact_scale)))
 	var rules_rtl := RichTextLabel.new()
@@ -597,73 +626,136 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	var formatted_rules: String = DuelIcon.format_syndicate_bbcode(live_raw_rules, rules_icon_sz, true)
 	if card.def.grants_action:
 		var act_prefix: String = "[color=#6ee7b7]⚡ Chain[/color]"
-		formatted_rules = (act_prefix + "\n" + formatted_rules) if not formatted_rules.is_empty() else act_prefix
+		formatted_rules = (act_prefix + " · " + formatted_rules) if not formatted_rules.is_empty() else act_prefix
 	rules_rtl.text = formatted_rules
 	body_panel.add_child(rules_rtl)
 
-	# 5. Stats Row: [Attack/Tech Icon + Power] | [Shield Icon + Guard]
-	var stats_row := HBoxContainer.new()
-	stats_row.add_theme_constant_override("separation", 4)
-	stats_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_vbox.add_child(stats_row)
-
-	var stat_font_sz: int = maxi(12, int(roundf(15.0 * compact_scale)))
-	var stat_icon_sz: float = maxf(13.0, roundf(15.5 * compact_scale))
-
-	stats_row.add_child(DuelIcon.make_card_type(card.def.card_type, stat_icon_sz))
-	var pwr_lbl := Label.new()
-	if card.def.card_type == DuelTypes.CardType.ATTACK:
-		pwr_lbl.text = "PWR %d" % card.get_base_power()
-		pwr_lbl.add_theme_color_override(
-			"font_color",
-			DuelTheme.ACCENT_GOLD if card.overclock_stacks > 0 else Color("#fb923c")
-		)
-	else:
-		pwr_lbl.text = "TECH"
-		pwr_lbl.add_theme_color_override("font_color", DuelIcon.color_for_card_type(DuelTypes.CardType.TECHNIQUE))
-	if disp_f != null:
-		pwr_lbl.add_theme_font_override("font", disp_f)
-	pwr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pwr_lbl.add_theme_font_size_override("font_size", stat_font_sz)
-	stats_row.add_child(pwr_lbl)
-
+	# 5. Bottom 4-Corner Stat Bar: [PWR Plate] | Type Label | [GRD Plate] (sleek 32px height)
 	var eff_grd: int = card.get_effective_guard(from_chamber_display)
-	stats_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, stat_icon_sz))
-	var grd_lbl := Label.new()
-	grd_lbl.text = "GRD %d" % eff_grd
-	if disp_f != null:
-		grd_lbl.add_theme_font_override("font", disp_f)
-	grd_lbl.add_theme_font_size_override("font_size", stat_font_sz)
-	grd_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
-	stats_row.add_child(grd_lbl)
+	var foot_h: float = maxf(28.0, roundf(32.0 * compact_scale))
+	var stat_w: float = maxf(44.0, roundf(54.0 * compact_scale))
+	var stat_num_sz: int = maxi(15, int(roundf(19.0 * compact_scale)))
+	var stat_ico_sz: float = maxf(11.0, roundf(13.0 * compact_scale))
 
-	# 6. Context Action Row
+	var footer_row := HBoxContainer.new()
+	footer_row.add_theme_constant_override("separation", 4)
+	footer_row.custom_minimum_size = Vector2(0.0, foot_h)
+	footer_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_vbox.add_child(footer_row)
+
+	# Bottom-Left: Bold Power (or Tech) Corner Plate (icon + large numeral side-by-side)
+	var pwr_plate := PanelContainer.new()
+	pwr_plate.custom_minimum_size = Vector2(stat_w, foot_h)
+	pwr_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pwr_hb := HBoxContainer.new()
+	pwr_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pwr_hb.add_theme_constant_override("separation", 4)
+	pwr_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pwr_plate.add_child(pwr_hb)
+
+	if card.def.card_type == DuelTypes.CardType.ATTACK:
+		var pwr_bd: Color = DuelTheme.ACCENT_GOLD if card.overclock_stacks > 0 else Color("#fb923c")
+		var pwr_bg: Color = Color("#5c3a08") if card.overclock_stacks > 0 else Color("#5c200b")
+		pwr_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(pwr_bg, pwr_bd, 2, 7, 2))
+		var pwr_ico := DuelIcon.make_card_type(DuelTypes.CardType.ATTACK, stat_ico_sz)
+		pwr_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pwr_hb.add_child(pwr_ico)
+		var pwr_num := Label.new()
+		pwr_num.text = "%d" % card.get_base_power()
+		pwr_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if disp_f != null:
+			pwr_num.add_theme_font_override("font", disp_f)
+		pwr_num.add_theme_font_size_override("font_size", stat_num_sz)
+		pwr_num.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD if card.overclock_stacks > 0 else Color.WHITE)
+		pwr_num.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+		pwr_num.add_theme_constant_override("shadow_offset_y", 2)
+		pwr_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pwr_hb.add_child(pwr_num)
+	else:
+		var tech_col: Color = DuelIcon.color_for_card_type(DuelTypes.CardType.TECHNIQUE)
+		pwr_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#083329"), tech_col, 2, 7, 2))
+		var tech_ico := DuelIcon.make_card_type(DuelTypes.CardType.TECHNIQUE, stat_ico_sz)
+		tech_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pwr_hb.add_child(tech_ico)
+		var tech_lbl := Label.new()
+		tech_lbl.text = "TECH"
+		if disp_f != null:
+			tech_lbl.add_theme_font_override("font", disp_f)
+		tech_lbl.add_theme_font_size_override("font_size", maxi(9, int(roundf(10.5 * compact_scale))))
+		tech_lbl.add_theme_color_override("font_color", tech_col.lightened(0.25))
+		tech_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pwr_hb.add_child(tech_lbl)
+	footer_row.add_child(pwr_plate)
+
+	var type_lbl := Label.new()
+	type_lbl.text = "ATTACK" if card.def.card_type == DuelTypes.CardType.ATTACK else "TECHNIQUE"
+	type_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	type_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	type_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	type_lbl.add_theme_font_size_override("font_size", maxi(9, int(roundf(10.0 * compact_scale))))
+	type_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
+	type_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer_row.add_child(type_lbl)
+
+	# Bottom-Right: Bold Guard Corner Plate (shield icon + large numeral side-by-side)
+	var grd_plate := PanelContainer.new()
+	grd_plate.custom_minimum_size = Vector2(stat_w, foot_h)
+	grd_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#122d5c"), DuelTheme.ACCENT_GUARD, 2, 7, 2))
+	grd_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var grd_hb := HBoxContainer.new()
+	grd_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	grd_hb.add_theme_constant_override("separation", 4)
+	grd_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grd_plate.add_child(grd_hb)
+
+	var grd_ico := DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD.lightened(0.2), stat_ico_sz)
+	grd_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grd_hb.add_child(grd_ico)
+
+	var grd_num := Label.new()
+	grd_num.text = "%d" % eff_grd
+	grd_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if disp_f != null:
+		grd_num.add_theme_font_override("font", disp_f)
+	grd_num.add_theme_font_size_override("font_size", stat_num_sz)
+	grd_num.add_theme_color_override("font_color", Color.WHITE)
+	grd_num.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+	grd_num.add_theme_constant_override("shadow_offset_y", 2)
+	grd_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grd_hb.add_child(grd_num)
+	footer_row.add_child(grd_plate)
+
+	# 6. Full-Width Context Action Row (wide, comfortable side-by-side click targets!)
 	if guard_mode:
 		var g_btn := Button.new()
 		g_btn.text = "✓ GUARDING" if guard_selected else ("Guard (%d)" % eff_grd)
 		g_btn.icon = DuelIcon.get_kind_texture(DuelIcon.Kind.STAT_GUARD, DuelTheme.ACCENT_GUARD, 14)
+		g_btn.custom_minimum_size = Vector2(0.0, maxf(24.0, roundf(28.0 * compact_scale)))
 		g_btn.add_theme_font_size_override("font_size", 13)
 		g_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
 		root_vbox.add_child(g_btn)
 	elif chamber_select_mode:
 		var ch_btn := Button.new()
 		ch_btn.text = "Set in Chamber"
+		ch_btn.custom_minimum_size = Vector2(0.0, maxf(24.0, roundf(28.0 * compact_scale)))
 		ch_btn.add_theme_font_size_override("font_size", 13)
 		ch_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
 		root_vbox.add_child(ch_btn)
 	elif can_play_now or can_channel_now:
 		var act_row := HBoxContainer.new()
-		act_row.add_theme_constant_override("separation", 4)
+		act_row.add_theme_constant_override("separation", 5)
 		root_vbox.add_child(act_row)
 
+		var btn_h: float = maxf(24.0, roundf(28.0 * compact_scale))
 		var play_btn := Button.new()
-		play_btn.text = "Play"
+		play_btn.text = "Attack" if card.def.card_type == DuelTypes.CardType.ATTACK else "Play"
 		play_btn.icon = DuelIcon.get_kind_texture(
 			DuelIcon.kind_for_card_type(card.def.card_type),
 			DuelIcon.color_for_card_type(card.def.card_type),
 			14
 		)
 		play_btn.disabled = not can_play_now
+		play_btn.custom_minimum_size = Vector2(0.0, btn_h)
 		play_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		play_btn.add_theme_font_size_override("font_size", 13)
 		play_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
@@ -677,6 +769,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 				card.def.display_name, card.def.charge, DuelTypes.style_name(card.def.style)
 			]
 			channel_btn.icon = DuelIcon.get_style_texture(card.def.style, 14)
+			channel_btn.custom_minimum_size = Vector2(0.0, btn_h)
 			channel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			channel_btn.add_theme_font_size_override("font_size", 13)
 			var chan_norm := DuelTheme.make_box(pitch_bg, pitch_col.darkened(0.12), 1, 7, 4)
@@ -706,13 +799,19 @@ func _gui_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
+				var instant_select_mode: bool = guard_mode or chamber_select_mode
+				if mb.double_click and not instant_select_mode:
+					_left_pressing = false
+					primary_clicked.emit(card.uid)
+					accept_event()
+					return
 				if allow_drag_reorder:
 					_left_pressing = true
 					_press_global_pos = mb.global_position
 					_press_time_msec = Time.get_ticks_msec()
 					_drag_grab_offset = mb.global_position - global_position
 					accept_event()
-				else:
+				elif instant_select_mode:
 					primary_clicked.emit(card.uid)
 					accept_event()
 			else:
@@ -721,7 +820,7 @@ func _gui_input(event: InputEvent) -> void:
 					accept_event()
 				elif _left_pressing:
 					_left_pressing = false
-					if Rect2(Vector2.ZERO, size).grow(10.0).has_point(mb.position):
+					if (guard_mode or chamber_select_mode) and Rect2(Vector2.ZERO, size).grow(10.0).has_point(mb.position):
 						primary_clicked.emit(card.uid)
 					accept_event()
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT and can_channel_now and not is_being_dragged:
