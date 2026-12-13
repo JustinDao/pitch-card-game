@@ -17,9 +17,51 @@ const ACCENT_DANGER: Color = Color("#ef4444")
 const FONT_UI_PATH: String = "res://assets/fonts/Inter-Variable.ttf"
 const FONT_DISPLAY_PATH: String = "res://assets/fonts/ChakraPetch-Bold.ttf"
 
+# Semantic PC 1080p Type Scale (single source of truth; hard 14px badge floor outside CardWidget)
+const FONT_DISPLAY: int = 28
+const FONT_TITLE: int = 20
+const FONT_BODY: int = 16
+const FONT_UI: int = 15
+const FONT_BADGE: int = 14
+
 static var _ui_font_cache: Font = null
 static var _ui_bold_font_cache: Font = null
 static var _display_font_cache: Font = null
+
+
+static func make_label(
+	text: String,
+	role: StringName = &"body",
+	col: Color = TEXT_PRIMARY,
+	align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
+	clip_ellipsis: bool = false
+) -> Label:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.horizontal_alignment = align
+	lbl.add_theme_color_override("font_color", col)
+	var disp_f: Font = get_display_font()
+	match role:
+		&"display":
+			if disp_f != null:
+				lbl.add_theme_font_override("font", disp_f)
+			lbl.add_theme_font_size_override("font_size", FONT_DISPLAY)
+		&"title":
+			if disp_f != null:
+				lbl.add_theme_font_override("font", disp_f)
+			lbl.add_theme_font_size_override("font_size", FONT_TITLE)
+		&"ui":
+			lbl.add_theme_font_size_override("font_size", FONT_UI)
+		&"badge":
+			if disp_f != null:
+				lbl.add_theme_font_override("font", disp_f)
+			lbl.add_theme_font_size_override("font_size", FONT_BADGE)
+		_:
+			lbl.add_theme_font_size_override("font_size", FONT_BODY)
+	if clip_ellipsis:
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return lbl
 
 
 static func get_ui_font() -> Font:

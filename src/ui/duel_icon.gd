@@ -75,24 +75,29 @@ static func make_kind(p_kind: Kind, p_color: Color, px: float = 16.0) -> DuelIco
 	return ic
 
 
-static func make_style_pill(style: DuelTypes.Style, label_text: String = "", font_size: int = 12, icon_px: float = 15.0) -> PanelContainer:
+static func make_style_pill(style: DuelTypes.Style, label_text: String = "", font_size: int = DuelTheme.FONT_BADGE, icon_px: float = 16.0) -> PanelContainer:
 	var scol: Color = DuelTypes.style_color(style)
 	var txt: String = label_text if label_text != "" else DuelTypes.style_name(style).to_upper()
+	var safe_fs: int = maxi(DuelTheme.FONT_BADGE, font_size)
+	var safe_ico: float = maxf(15.0, icon_px)
 	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", DuelTheme.make_box(scol.darkened(0.56), scol, 1, 5, 4))
+	pill.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(scol.darkened(0.56), scol, 1, 6, 9, 3))
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", 5)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(row)
 
-	row.add_child(make_style(style, icon_px))
+	row.add_child(make_style(style, safe_ico))
 
 	var lbl := Label.new()
 	lbl.text = txt
-	lbl.add_theme_font_size_override("font_size", font_size)
+	var disp_f: Font = DuelTheme.get_display_font()
+	if disp_f != null:
+		lbl.add_theme_font_override("font", disp_f)
+	lbl.add_theme_font_size_override("font_size", safe_fs)
 	lbl.add_theme_color_override("font_color", Color.WHITE)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(lbl)

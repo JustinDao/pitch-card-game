@@ -289,8 +289,8 @@ func _refresh_hub() -> void:
 		var pills := HBoxContainer.new()
 		pills.add_theme_constant_override("separation", 6)
 		info.add_child(pills)
-		pills.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 12, 14.0))
-		pills.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 12, 14.0))
+		pills.add_child(DuelIcon.make_style_pill(h.primary_style))
+		pills.add_child(DuelIcon.make_style_pill(h.secondary_style))
 
 		var sig_rtl := RichTextLabel.new()
 		sig_rtl.bbcode_enabled = true
@@ -361,6 +361,7 @@ func _make_hub_deck_row(d: Dictionary) -> PanelContainer:
 	var nm := Label.new()
 	nm.text = String(d.get("name", "Deck"))
 	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nm.add_theme_font_size_override("font_size", 16)
 	nm.add_theme_color_override("font_color", h.accent_color.lightened(0.28) if h != null else DuelTheme.TEXT_PRIMARY)
 	vb.add_child(nm)
@@ -558,6 +559,7 @@ func _build_editor_view(parent: Control) -> void:
 	ed_sig_name_lbl.text = "SIGNATURE"
 	ed_sig_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ed_sig_name_lbl.clip_text = true
+	ed_sig_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	ed_sig_name_lbl.add_theme_font_size_override("font_size", 15)
 	ed_sig_name_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	sig_hdr.add_child(ed_sig_name_lbl)
@@ -605,8 +607,8 @@ func _refresh_editor() -> void:
 		ed_hero_lbl.add_theme_color_override("font_color", h.accent_color.lightened(0.25))
 		for ch: Node in ed_style_pills.get_children():
 			ch.queue_free()
-		ed_style_pills.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 10, 12.0))
-		ed_style_pills.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 10, 12.0))
+		ed_style_pills.add_child(DuelIcon.make_style_pill(h.primary_style))
+		ed_style_pills.add_child(DuelIcon.make_style_pill(h.secondary_style))
 		if ed_sig_box != null:
 			ed_sig_box.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#151c2e"), h.accent_color.darkened(0.15), 1, 8, 8))
 		if ed_sig_name_lbl != null:
@@ -808,6 +810,7 @@ func _rebuild_pool_and_decklist() -> void:
 		n_lbl.text = "%dx %s" % [cnt3, cd.display_name]
 		n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		n_lbl.clip_text = true
+		n_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		n_lbl.add_theme_font_size_override("font_size", 15)
 		n_lbl.add_theme_color_override("font_color", DuelTypes.style_color(cd.style).lightened(0.30))
 		row.add_child(n_lbl)

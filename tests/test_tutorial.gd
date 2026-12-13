@@ -109,10 +109,15 @@ func _run() -> void:
 	_assert(screen.tutorial_stage == 4, "Advanced to Step 5 (Chamber Ambush Blow)")
 	_assert(screen.tutorial_overlay._target_ctrl != null, "Step 5 spotlights Ambush Blow")
 
-	# Step 5: Chamber Ambush Blow -> Rival Sera takes Turn 2 and attacks ONCE with 5-Power Ambush Blow
+	# Step 5: Stage Ambush Blow in Chamber -> Confirm via centerline button -> Rival Sera takes Turn 2!
 	var hay_cw: CardWidget = screen._find_hand_card_widget(&"tut_ambush_blow")
 	_assert(hay_cw != null, "Ambush Blow is in hand for Chamber step")
-	screen._on_hand_card_primary_clicked(hay_cw.card.uid)
+	var hay_uid: int = hay_cw.card.uid
+	screen._on_hand_card_primary_clicked(hay_uid)
+	await _pump(2)
+	_assert(screen.pending_chamber_uid == hay_uid, "Clicking Ambush Blow stages it for Chamber confirmation")
+	_assert(screen.tutorial_overlay._target_ctrl == screen.end_turn_btn, "Step 5b spotlights Confirm Chamber button on right centerline")
+	screen._on_end_turn_pressed()
 	await _pump(6)
 
 	# Step 6: Single Multi-Card Guard against Rival Sera's Ambush Blow!
@@ -174,9 +179,8 @@ func _run() -> void:
 	_assert(screen.tutorial_stage == 9, "Advanced to Step 10 (Flushing Your Chamber)")
 	_assert(screen.tutorial_overlay._title_lbl.text == "FLUSHING YOUR CHAMBER", "Step 10 explains Chamber Flushing & Overclock rule")
 	_assert(screen.tutorial_overlay._body_rtl.text.contains("NOT trigger Overclock"), "Step 10 clarifies Flushing does NOT trigger Overclock")
-	var done_btn := screen.arena_action_row.find_child("ChamberDoneBtn", true, false) as Button
-	_assert(done_btn != null, "ChamberDoneBtn is visible in Step 10")
-	done_btn.pressed.emit()
+	_assert(screen.tutorial_overlay._target_ctrl == screen.end_turn_btn, "Step 10 spotlights centerline Done button")
+	screen._on_end_turn_pressed()
 	await _pump(4)
 	_assert(screen.tutorial_stage == 10, "Advanced to Free Play stage after Step 10 Chamber Done")
 	_assert(screen.tutorial_overlay._is_free_play, "TutorialOverlay switched to non-blocking free-play banner")

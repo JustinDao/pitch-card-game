@@ -216,8 +216,8 @@ func _refresh_roster() -> void:
 		var pills := HBoxContainer.new()
 		pills.add_theme_constant_override("separation", 6)
 		pills.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pills.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 11, 13.0))
-		pills.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 11, 13.0))
+		pills.add_child(DuelIcon.make_style_pill(h.primary_style))
+		pills.add_child(DuelIcon.make_style_pill(h.secondary_style))
 		info_vb.add_child(pills)
 
 		var hid: StringName = h.id
@@ -306,14 +306,14 @@ func _refresh_detail() -> void:
 
 	var style_row := HBoxContainer.new()
 	style_row.add_theme_constant_override("separation", 8)
-	style_row.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 13, 15.0))
-	style_row.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 13, 15.0))
+	style_row.add_child(DuelIcon.make_style_pill(h.primary_style, "", DuelTheme.FONT_UI, 17.0))
+	style_row.add_child(DuelIcon.make_style_pill(h.secondary_style, "", DuelTheme.FONT_UI, 17.0))
 	if crowned:
 		var c_pill := PanelContainer.new()
 		c_pill.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(Color("#362810"), DuelTheme.ACCENT_GOLD, 1, 8, 10, 3))
 		var c_l := Label.new()
 		c_l.text = "👑 GAUNTLET CHAMPION"
-		c_l.add_theme_font_size_override("font_size", 13)
+		c_l.add_theme_font_size_override("font_size", 14)
 		c_l.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 		c_pill.add_child(c_l)
 		style_row.add_child(c_pill)

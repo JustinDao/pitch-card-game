@@ -214,6 +214,7 @@ func _build_ui() -> void:
 		preview_name_lbl.add_theme_font_override("font", disp_f)
 	preview_name_lbl.add_theme_font_size_override("font_size", 24)
 	preview_name_lbl.clip_text = true
+	preview_name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	prev_info.add_child(preview_name_lbl)
 
 	preview_hero_lbl = Label.new()
@@ -615,6 +616,7 @@ func _make_deck_row(deck_data: Dictionary) -> Control:
 	n_lbl.text = String(deck_data.get("name", "Deck")).replace(" — Starter", "")
 	n_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	n_lbl.clip_text = true
+	n_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	n_lbl.add_theme_font_size_override("font_size", 18)
 	n_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD if is_selected else DuelTheme.TEXT_PRIMARY)
 	n_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -623,7 +625,7 @@ func _make_deck_row(deck_data: Dictionary) -> Control:
 	if not is_preset:
 		var c_tag := Label.new()
 		c_tag.text = "CUSTOM"
-		c_tag.add_theme_font_size_override("font_size", 11)
+		c_tag.add_theme_font_size_override("font_size", 13)
 		c_tag.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 		c_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_line.add_child(c_tag)
@@ -641,8 +643,8 @@ func _make_deck_row(deck_data: Dictionary) -> Control:
 	sub_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_child(sub_row)
 	if h != null:
-		sub_row.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 10, 12.0))
-		sub_row.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 10, 12.0))
+		sub_row.add_child(DuelIcon.make_style_pill(h.primary_style))
+		sub_row.add_child(DuelIcon.make_style_pill(h.secondary_style))
 
 	return p
 
@@ -684,8 +686,8 @@ func _refresh_preview() -> void:
 		preview_pills_row.remove_child(ch)
 		ch.queue_free()
 	if h != null:
-		preview_pills_row.add_child(DuelIcon.make_style_pill(h.primary_style, DuelTypes.style_name(h.primary_style).to_upper(), 11, 13.0))
-		preview_pills_row.add_child(DuelIcon.make_style_pill(h.secondary_style, DuelTypes.style_name(h.secondary_style).to_upper(), 11, 13.0))
+		preview_pills_row.add_child(DuelIcon.make_style_pill(h.primary_style))
+		preview_pills_row.add_child(DuelIcon.make_style_pill(h.secondary_style))
 
 	if h != null:
 		if preview_sig_tex != null:
@@ -769,6 +771,7 @@ func _refresh_preview() -> void:
 			nm_lbl.text = cdef.display_name
 			nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			nm_lbl.clip_text = true
+			nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			nm_lbl.add_theme_font_size_override("font_size", 15)
 			nm_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_PRIMARY)
 			nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -783,7 +786,7 @@ func _refresh_preview() -> void:
 			ch_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var ch_lbl := Label.new()
 			ch_lbl.text = "●+%d" % cdef.charge
-			ch_lbl.add_theme_font_size_override("font_size", 13)
+			ch_lbl.add_theme_font_size_override("font_size", 14)
 			ch_lbl.add_theme_color_override("font_color", p_tx)
 			ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ch_pill.add_child(ch_lbl)

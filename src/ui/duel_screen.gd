@@ -51,23 +51,12 @@ var selected_guard_chamber: bool = false
 var pending_channel_order_uids: Array[int] = []
 var _channel_stack_row: HBoxContainer = null
 var flush_chamber_checked: bool = false
-var codex_filter_style: int = -1 # -1 = All
-var codex_filter_type: int = -1 # -1 = All, 0 = Attack, 1 = Technique
-var codex_filter_cost: int = -1 # -1 = Any, 0/1/2/3 (3 = 3+)
-var codex_filter_charge: int = -1 # -1 = Any, 1/2/3
-var codex_filter_keyword: String = ""
+var pending_chamber_uid: int = -1
+var codex_modal: CardGalleryModal
+var codex_grid: HFlowContainer
 var codex_search_text: String = ""
-var codex_style_btns: Dictionary = {}
-var codex_search_edit: LineEdit
-var codex_type_opt: OptionButton
-var codex_cost_opt: OptionButton
-var codex_charge_opt: OptionButton
-var codex_kw_opt: OptionButton
+var codex_filter_keyword: String = ""
 var _codex_entries: Array[Dictionary] = []
-var _codex_sorted_defs: Array[CardDef] = []
-var _codex_warm_idx: int = 0
-var _codex_warm_done: bool = false
-var _codex_empty_lbl: Label = null
 
 # UI Node references
 var outer_margin: MarginContainer
@@ -89,7 +78,7 @@ var opp_hp_bar: ProgressBar
 var opp_hp_val_lbl: Label
 var opp_shield_badge: PanelContainer
 var opp_shield_lbl: Label
-var opp_pills_box: HBoxContainer
+var opp_pills_box: BoxContainer
 var opp_scrap_btn: Button
 var log_toggle_btn: Button
 var codex_btn: Button
@@ -97,7 +86,16 @@ var sidebar_toggle_btn: Button
 var new_match_btn: Button
 var menu_btn: Button
 
+var left_rail_col: VBoxContainer
+var rival_totem_ref: HeroTotemWidget
+var player_totem_ref: HeroTotemWidget
+var turn_rail_lbl: Label
 var right_sidebar_col: VBoxContainer
+var _rival_stack_panel: PanelContainer
+var _your_cycle_panel: PanelContainer
+var _sidebar_top_sp: Control
+var _sidebar_btm_sp: Control
+var _sidebar_trackers_visible: bool = true
 var _sidebar_user_pinned: bool = false
 var drag_drop_overlay: HBoxContainer
 var drag_play_zone: PanelContainer
@@ -135,7 +133,7 @@ var player_deck_lbl: Label
 var player_status_pill: PanelContainer
 var player_status_lbl: Label
 var sig_btn: Button
-var charge_box: HBoxContainer
+var charge_box: BoxContainer
 var undo_channel_btn: Button
 var player_scrap_btn: Button
 var hand_box: HBoxContainer
@@ -163,9 +161,6 @@ var rival_picker_btns: Dictionary = {}
 var scrap_modal: PanelContainer
 var scrap_modal_title: Label
 var scrap_modal_grid: HFlowContainer
-var codex_modal: PanelContainer
-var codex_title_lbl: Label
-var codex_grid: HFlowContainer
 var log_modal: PanelContainer
 var log_rich_lbl: RichTextLabel
 var menu_modal: PanelContainer
@@ -203,6 +198,8 @@ var _hud_charge_orbs: Array[PanelContainer] = []
 var _known_hand_uids: Dictionary = {}
 var _last_animated_combat_card_uid: int = -999
 var _last_animated_event_seq: int = -1
+var reduce_motion: bool = false
+var settings_motion_btn: Button
 
 
 func _ready() -> void:
@@ -323,8 +320,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _codex_warm_done and DisplayServer.get_name() != "headless" and codex_grid != null:
-		_warm_codex_batch(4, 3000)
+	if codex_modal != null and not codex_modal.warm_done and DisplayServer.get_name() != "headless":
+		codex_modal.warm_batch(4, 3000)
+		_codex_entries = codex_modal.entries
 	if hover_preview_panel != null and hover_preview_panel.visible:
 		_position_hover_preview()
 	if trauma > 0.0 and outer_margin != null:
@@ -410,6 +408,8 @@ func start_selected_match(
 		ai_hero_id = rival_target
 
 	human_goes_first = p_first
+	if outer_margin != null:
+		outer_margin.visible = true
 	if splash_menu != null:
 		splash_menu.visible = false
 	if heroes_screen != null:
@@ -429,6 +429,7 @@ func start_selected_match(
 	selected_guard_chamber = false
 	pending_channel_order_uids.clear()
 	flush_chamber_checked = false
+	pending_chamber_uid = -1
 	_juice_initialized = false
 	_stat_damage_dealt = 0
 	_stat_damage_taken = 0
@@ -489,6 +490,8 @@ func start_online_match(cfg: Dictionary) -> void:
 	human_deck_card_ids = p0_deck.duplicate() if HUMAN_IDX == 0 else p1_deck.duplicate()
 	human_goes_first = (start_idx == HUMAN_IDX)
 
+	if outer_margin != null:
+		outer_margin.visible = true
 	if splash_menu != null:
 		splash_menu.visible = false
 	if heroes_screen != null:
@@ -508,6 +511,7 @@ func start_online_match(cfg: Dictionary) -> void:
 	selected_guard_chamber = false
 	pending_channel_order_uids.clear()
 	flush_chamber_checked = false
+	pending_chamber_uid = -1
 	_juice_initialized = false
 	_stat_damage_dealt = 0
 	_stat_damage_taken = 0
@@ -551,6 +555,8 @@ func start_tutorial_match() -> void:
 	human_goes_first = true
 	human_deck_card_ids.clear()
 
+	if outer_margin != null:
+		outer_margin.visible = true
 	if splash_menu != null:
 		splash_menu.visible = false
 	if heroes_screen != null:
@@ -570,6 +576,7 @@ func start_tutorial_match() -> void:
 	selected_guard_chamber = false
 	pending_channel_order_uids.clear()
 	flush_chamber_checked = false
+	pending_chamber_uid = -1
 	_juice_initialized = false
 	_stat_damage_dealt = 0
 	_stat_damage_taken = 0
@@ -762,7 +769,7 @@ func _refresh_tutorial_overlay() -> void:
 					true
 				)
 			10:
-				var t_log: Control = right_sidebar_col.find_child("TurnLogPanel", true, false) as Control if sidebar_ok else sidebar_toggle_btn
+				var t_log: Control = left_rail_col.find_child("TurnLogPanel", true, false) as Control if left_rail_col != null else log_toggle_btn
 				tutorial_overlay.show_step(
 					"TOUR · 11 / 12",
 					"TURN LOG",
@@ -868,36 +875,46 @@ func _refresh_tutorial_overlay() -> void:
 
 	# Step 10: Chamber Flush Explanation (right after confirming Channel Stack on Turn 3!)
 	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and tutorial_stage == 9:
-		var done_b := arena_action_row.find_child("ChamberDoneBtn", true, false) as Control
 		_tutorial_expected_action = "chamber_done"
 		_tutorial_expected_uid = -1
 		tutorial_overlay.show_step(
 			"STEP 10 / 10",
 			"FLUSHING YOUR CHAMBER",
 			"Since your Chamber already holds Ambush Blow, you can click Flush to send it to the bottom of your deck so you can Chamber a new card instead (note: Flushing does NOT trigger Overclock). For this tutorial, we won't flush it — click Done to keep Ambush Blow!",
-			done_b if done_b != null else arena_action_row,
+			end_turn_btn,
 			true,
 			"",
 			false,
-			true
+			false
 		)
 		return
 
-	# Step 5: End-of-Turn Chamber Step
+	# Step 5: End-of-Turn Chamber Step (Stage card -> Confirm via centerline button!)
 	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and tutorial_stage < 5:
 		tutorial_stage = 4
-		var ch_cw: CardWidget = _find_hand_card_widget(&"tut_ambush_blow")
-		if ch_cw == null:
-			ch_cw = _get_first_hand_card_widget()
-		_tutorial_expected_action = "chamber"
-		_tutorial_expected_uid = ch_cw.card.uid if ch_cw != null and ch_cw.card != null else -1
-		tutorial_overlay.show_step(
-			"STEP 5 / 10",
-			"STASH A CARD IN CHAMBER",
-			"At end of turn, you may place 1 card face-down in your Chamber (if it's full, you can Flush the old card to the bottom of your deck to swap in a new one). Click Ambush Blow to Chamber it — its Chambered bonus gives +2 Power!",
-			ch_cw,
-			true
-		)
+		if pending_chamber_uid == -1:
+			var ch_cw: CardWidget = _find_hand_card_widget(&"tut_ambush_blow")
+			if ch_cw == null:
+				ch_cw = _get_first_hand_card_widget()
+			_tutorial_expected_action = "chamber"
+			_tutorial_expected_uid = ch_cw.card.uid if ch_cw != null and ch_cw.card != null else -1
+			tutorial_overlay.show_step(
+				"STEP 5 / 10",
+				"STASH A CARD IN CHAMBER",
+				"At end of turn, you may place 1 card face-down in your Chamber (if it's full, you can Flush the old card to the bottom of your deck to swap in a new one). Click Ambush Blow to stage it — its Chambered bonus gives +2 Power!",
+				ch_cw,
+				true
+			)
+		else:
+			_tutorial_expected_action = "chamber_done"
+			_tutorial_expected_uid = -1
+			tutorial_overlay.show_step(
+				"STEP 5 / 10",
+				"CONFIRM YOUR CHAMBER",
+				"Ambush Blow is staged in your Chamber! Click Confirm Chamber on the right to lock it in and end your turn.",
+				end_turn_btn,
+				true
+			)
 		return
 
 	# Free-play phase once all 10 core mechanics have been taught
@@ -1068,32 +1085,39 @@ func _build_layout() -> void:
 
 	outer_margin = MarginContainer.new()
 	outer_margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	outer_margin.add_theme_constant_override("margin_left", 14)
-	outer_margin.add_theme_constant_override("margin_right", 14)
-	outer_margin.add_theme_constant_override("margin_top", 12)
-	outer_margin.add_theme_constant_override("margin_bottom", 12)
+	outer_margin.add_theme_constant_override("margin_left", 10)
+	outer_margin.add_theme_constant_override("margin_right", 10)
+	outer_margin.add_theme_constant_override("margin_top", 10)
+	outer_margin.add_theme_constant_override("margin_bottom", 10)
 	add_child(outer_margin)
 
 	var main_split := HBoxContainer.new()
-	main_split.add_theme_constant_override("separation", 12)
+	main_split.add_theme_constant_override("separation", 10)
 	outer_margin.add_child(main_split)
 
-	# LEFT ~75%: Duel Board
+	# 1. LEFT RAIL: Bold Hero Totems (Rival top, Live Turn Log middle, Player bottom)
+	left_rail_col = VBoxContainer.new()
+	left_rail_col.name = "LeftHeroRail"
+	left_rail_col.size_flags_horizontal = Control.SIZE_FILL
+	left_rail_col.custom_minimum_size = Vector2(252, 0)
+	left_rail_col.add_theme_constant_override("separation", 10)
+	main_split.add_child(left_rail_col)
+	_build_left_hero_rail(left_rail_col)
+
+	# 2. CENTER COLUMN: Full-Width Vertical Tabletop Arena + Hand/Chamber Tray
 	var board_col := VBoxContainer.new()
 	board_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	board_col.size_flags_stretch_ratio = 3.1
-	board_col.add_theme_constant_override("separation", 10)
+	board_col.add_theme_constant_override("separation", 8)
 	main_split.add_child(board_col)
 
-	_build_top_opponent_bar(board_col)
 	_build_center_arena(board_col)
 	_build_bottom_player_area(board_col)
 
-	# RIGHT: Compact Fixed-Width Sidebar (Rival Stack + Turn Log + Your Cycle) so 4-card Hand + Chamber fit on MacBook screens!
+	# 3. RIGHT SIDEBAR: Utility Strip + Rival Stack + Centerline END TURN + Your Cycle
 	var side_col := VBoxContainer.new()
 	right_sidebar_col = side_col
 	side_col.size_flags_horizontal = Control.SIZE_FILL
-	side_col.custom_minimum_size = Vector2(244, 0)
+	side_col.custom_minimum_size = Vector2(248, 0)
 	side_col.add_theme_constant_override("separation", 10)
 	main_split.add_child(side_col)
 
@@ -1135,6 +1159,7 @@ func _build_layout() -> void:
 func _build_navigation_screens() -> void:
 	splash_menu = SplashMenu.new()
 	splash_menu.visible = false
+	splash_menu.z_index = 50
 	splash_menu.battle_requested.connect(func() -> void: show_battle_setup())
 	splash_menu.heroes_requested.connect(func() -> void: show_heroes_screen())
 	splash_menu.tutorial_requested.connect(start_tutorial_match)
@@ -1146,6 +1171,7 @@ func _build_navigation_screens() -> void:
 
 	heroes_screen = HeroesScreen.new()
 	heroes_screen.visible = false
+	heroes_screen.z_index = 50
 	heroes_screen.back_to_menu_requested.connect(show_splash_menu)
 	heroes_screen.battle_with_hero_requested.connect(func(hid: StringName) -> void:
 		show_battle_setup("starter_%s" % String(hid))
@@ -1157,12 +1183,14 @@ func _build_navigation_screens() -> void:
 
 	deckbuilder_screen = DeckbuilderScreen.new()
 	deckbuilder_screen.visible = false
+	deckbuilder_screen.z_index = 50
 	deckbuilder_screen.back_to_menu_requested.connect(show_splash_menu)
 	deckbuilder_screen.battle_with_deck_requested.connect(func(deck_id: String) -> void: show_battle_setup(deck_id))
 	add_child(deckbuilder_screen)
 
 	battle_setup_screen = BattleSetupScreen.new()
 	battle_setup_screen.visible = false
+	battle_setup_screen.z_index = 50
 	battle_setup_screen.back_to_menu_requested.connect(show_splash_menu)
 	battle_setup_screen.open_deckbuilder_requested.connect(func(deck_id: String) -> void: show_deckbuilder(deck_id))
 	battle_setup_screen.start_duel_requested.connect(
@@ -1180,55 +1208,7 @@ func _build_navigation_screens() -> void:
 
 
 func _make_hp_and_shield_cluster() -> Dictionary:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(168, 22)
-	bar.min_value = 0.0
-	bar.max_value = float(DuelTypes.STARTING_HP)
-	bar.value = float(DuelTypes.STARTING_HP)
-	bar.show_percentage = false
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_theme_stylebox_override("background", DuelTheme.make_box(Color("#0c111d"), Color("#26334d"), 1, 6, 0))
-	bar.add_theme_stylebox_override("fill", DuelTheme.make_box(Color("#10b981"), Color("#34d399"), 1, 6, 0))
-	row.add_child(bar)
-
-	var disp_f: Font = DuelTheme.get_display_font()
-	var val_lbl := Label.new()
-	val_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	val_lbl.text = "%d / %d" % [DuelTypes.STARTING_HP, DuelTypes.STARTING_HP]
-	if disp_f != null:
-		val_lbl.add_theme_font_override("font", disp_f)
-	val_lbl.add_theme_font_size_override("font_size", 13)
-	val_lbl.add_theme_color_override("font_color", Color("#f8fafc"))
-	val_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
-	val_lbl.add_theme_constant_override("shadow_offset_x", 1)
-	val_lbl.add_theme_constant_override("shadow_offset_y", 1)
-	val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(val_lbl)
-
-	var sh_badge := PanelContainer.new()
-	sh_badge.visible = false
-	sh_badge.custom_minimum_size = Vector2(0.0, 22.0)
-	sh_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sh_badge.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(Color("#0c2a3e"), Color("#38bdf8"), 2, 6, 8, 1))
-	var sh_h := HBoxContainer.new()
-	sh_h.alignment = BoxContainer.ALIGNMENT_CENTER
-	sh_h.add_theme_constant_override("separation", 4)
-	sh_badge.add_child(sh_h)
-	sh_h.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, Color("#7dd3fc"), 13.0))
-	var sh_lbl := Label.new()
-	sh_lbl.text = "0"
-	sh_lbl.add_theme_font_size_override("font_size", 13)
-	sh_lbl.add_theme_color_override("font_color", Color("#e0f2fe"))
-	sh_h.add_child(sh_lbl)
-	row.add_child(sh_badge)
-
-	return {"row": row, "bar": bar, "val_lbl": val_lbl, "sh_badge": sh_badge, "sh_lbl": sh_lbl}
+	return UiComponents.make_hp_shield_cluster(132.0, 26.0)
 
 
 func _make_beveled_btn_box(
@@ -1302,138 +1282,121 @@ func _update_hp_and_shield_cluster(
 	max_hp: int,
 	shield: int
 ) -> void:
-	bar.max_value = float(maxi(1, max_hp))
-	var target_v: float = float(clampi(hp, 0, max_hp))
-	if is_inside_tree() and not fast_ai and not is_equal_approx(bar.value, target_v):
-		var tw: Tween = bar.create_tween()
-		tw.tween_property(bar, "value", target_v, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	else:
-		bar.value = target_v
-	val_lbl.text = "%d / %d" % [hp, max_hp]
-
-	var ratio: float = float(hp) / float(maxi(1, max_hp))
-	var fill_bg: Color = Color("#10b981")
-	var fill_bd: Color = Color("#34d399")
-	if hp <= 6 or ratio <= 0.30:
-		fill_bg = Color("#dc2626")
-		fill_bd = Color("#f87171")
-	elif ratio <= 0.55:
-		fill_bg = Color("#d97706")
-		fill_bd = Color("#fbbf24")
-	var track_bd: Color = Color("#38bdf8") if shield > 0 else Color("#26334d")
-	bar.add_theme_stylebox_override("background", DuelTheme.make_box(Color("#0c111d"), track_bd, 2 if shield > 0 else 1, 6, 0))
-	bar.add_theme_stylebox_override("fill", DuelTheme.make_box(fill_bg, fill_bd, 1, 6, 0))
-
-	sh_badge.visible = (shield > 0)
-	if shield > 0:
-		sh_lbl.text = str(shield)
+	UiComponents.update_hp_shield_cluster(bar, val_lbl, sh_badge, sh_lbl, hp, max_hp, shield, not fast_ai)
 
 
-func _build_top_opponent_bar(parent: VBoxContainer) -> void:
-	var top_panel := PanelContainer.new()
-	top_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 10, 10))
-	parent.add_child(top_panel)
+func _build_left_hero_rail(parent: VBoxContainer) -> void:
+	var disp_f: Font = DuelTheme.get_display_font()
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	top_panel.add_child(row)
+	# 1. TOP: Rival Hero Totem (shared HeroTotemWidget component!)
+	var rival_totem := HeroTotemWidget.new()
+	rival_totem_ref = rival_totem
+	rival_totem.build(true)
+	parent.add_child(rival_totem)
+	if rival_totem.sig_card_panel != null:
+		rival_totem.sig_card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		rival_totem.sig_card_panel.mouse_default_cursor_shape = Control.CURSOR_HELP
+		rival_totem.sig_card_panel.mouse_entered.connect(func() -> void: _show_signature_hover_preview(AI_IDX, rival_totem.sig_card_panel))
+		rival_totem.sig_card_panel.mouse_exited.connect(_hide_signature_hover_preview)
+	opp_portrait_box = rival_totem.portrait_box
+	opp_portrait_tex = rival_totem.portrait_tex
+	opp_portrait_mat = rival_totem.portrait_mat
+	top_status_lbl = rival_totem.name_lbl
+	opp_deck_lbl = rival_totem.deck_lbl
+	opp_status_pill = rival_totem.status_pill
+	opp_status_lbl = rival_totem.status_lbl
+	opp_hp_bar = rival_totem.hp_bar
+	opp_hp_val_lbl = rival_totem.hp_val_lbl
+	opp_shield_badge = rival_totem.shield_badge
+	opp_shield_lbl = rival_totem.shield_lbl
+	opp_pills_box = rival_totem.pills_box
+	opp_scrap_btn = rival_totem.scrap_btn
 
-	var opp_port: Dictionary = _make_framed_portrait(Vector2(50, 50), DuelTheme.BORDER_SUBTLE, true)
-	opp_portrait_box = opp_port["box"] as PanelContainer
-	opp_portrait_tex = opp_port["tex"] as TextureRect
-	opp_portrait_mat = opp_port["mat"] as ShaderMaterial
 	opp_portrait_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	opp_portrait_box.mouse_default_cursor_shape = Control.CURSOR_HELP
 	opp_portrait_box.mouse_entered.connect(func() -> void: _show_signature_hover_preview(AI_IDX, opp_portrait_box))
 	opp_portrait_box.mouse_exited.connect(_hide_signature_hover_preview)
-	row.add_child(opp_portrait_box)
-
-	var opp_id_col := VBoxContainer.new()
-	opp_id_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	opp_id_col.add_theme_constant_override("separation", 3)
-	row.add_child(opp_id_col)
-
-	var opp_name_row := HBoxContainer.new()
-	opp_name_row.add_theme_constant_override("separation", 6)
-	opp_id_col.add_child(opp_name_row)
-
-	top_status_lbl = Label.new()
-	top_status_lbl.text = "Rival"
-	var top_disp_f: Font = DuelTheme.get_display_font()
-	if top_disp_f != null:
-		top_status_lbl.add_theme_font_override("font", top_disp_f)
-	top_status_lbl.add_theme_font_size_override("font_size", 17)
 	top_status_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 	top_status_lbl.mouse_default_cursor_shape = Control.CURSOR_HELP
 	top_status_lbl.mouse_entered.connect(func() -> void: _show_signature_hover_preview(AI_IDX, top_status_lbl))
 	top_status_lbl.mouse_exited.connect(_hide_signature_hover_preview)
-	opp_name_row.add_child(top_status_lbl)
-
-	opp_deck_lbl = Label.new()
-	opp_deck_lbl.text = "·  Deck 20"
-	opp_deck_lbl.add_theme_font_size_override("font_size", 14)
-	opp_deck_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	_wire_hud_tooltip(opp_deck_lbl, "Rival Deck", "Cards remaining in your rival's deck. Drawing from an empty deck deals fatigue damage.", DuelTheme.TEXT_PRIMARY)
-	opp_name_row.add_child(opp_deck_lbl)
-
-	opp_status_pill = PanelContainer.new()
-	opp_status_pill.visible = false
 	_wire_hud_tooltip(opp_status_pill, "Revenge", "Active because your rival lost HP on your last turn. Unlocks Revenge bonuses on Brawl cards.", Color("#f43f5e"))
-	opp_status_pill.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#3b1220"), Color("#f43f5e"), 1, 5, 3))
-	opp_status_lbl = Label.new()
-	opp_status_lbl.add_theme_font_size_override("font_size", 13)
-	opp_status_lbl.add_theme_color_override("font_color", Color("#fecdd3"))
-	opp_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	opp_status_pill.add_child(opp_status_lbl)
-	opp_name_row.add_child(opp_status_pill)
-
-	var opp_hp_ui: Dictionary = _make_hp_and_shield_cluster()
-	opp_hp_bar = opp_hp_ui["bar"] as ProgressBar
-	opp_hp_val_lbl = opp_hp_ui["val_lbl"] as Label
-	opp_shield_badge = opp_hp_ui["sh_badge"] as PanelContainer
-	opp_shield_lbl = opp_hp_ui["sh_lbl"] as Label
-	opp_id_col.add_child(opp_hp_ui["row"] as Control)
-
-	row.add_child(_make_hud_divider())
-
-	opp_pills_box = HBoxContainer.new()
-	opp_pills_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opp_pills_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	opp_pills_box.add_theme_constant_override("separation", 8)
-	row.add_child(opp_pills_box)
-
-	row.add_child(_make_hud_divider())
-
-	opp_scrap_btn = Button.new()
-	opp_scrap_btn.text = "Scrap (0)"
-	_style_hud_button(opp_scrap_btn, 0.0, true)
 	opp_scrap_btn.pressed.connect(func() -> void: _open_scrap_modal(AI_IDX))
-	row.add_child(opp_scrap_btn)
+
+	# 2. MIDDLE: Live Turn Log Card (single Turn Log — fills Left Rail cleanly!)
+	var util_panel := PanelContainer.new()
+	util_panel.name = "TurnLogPanel"
+	util_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	util_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0d1322"), Color("#22304a"), 1, 10, 8))
+	parent.add_child(util_panel)
+
+	var util_vb := VBoxContainer.new()
+	util_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	util_vb.add_theme_constant_override("separation", 6)
+	util_panel.add_child(util_vb)
+
+	var feed_hdr := HBoxContainer.new()
+	feed_hdr.add_theme_constant_override("separation", 6)
+	util_vb.add_child(feed_hdr)
+
+	turn_rail_lbl = Label.new()
+	turn_rail_lbl.text = "TURN 1"
+	turn_rail_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if disp_f != null:
+		turn_rail_lbl.add_theme_font_override("font", disp_f)
+	turn_rail_lbl.add_theme_font_size_override("font_size", DuelTheme.FONT_UI)
+	turn_rail_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	_wire_hud_tooltip(turn_rail_lbl, "Turn Counter", "Current match turn number.", DuelTheme.ACCENT_GOLD)
+	feed_hdr.add_child(turn_rail_lbl)
 
 	log_toggle_btn = Button.new()
 	log_toggle_btn.text = "Log (0)"
 	_style_hud_button(log_toggle_btn, 0.0, true)
+	log_toggle_btn.custom_minimum_size = Vector2(0.0, 30.0)
+	log_toggle_btn.add_theme_font_size_override("font_size", DuelTheme.FONT_BADGE)
 	log_toggle_btn.pressed.connect(_toggle_log_modal)
-	row.add_child(log_toggle_btn)
+	feed_hdr.add_child(log_toggle_btn)
 
-	codex_btn = Button.new()
-	codex_btn.text = "Gallery"
-	_style_hud_button(codex_btn, 0.0, true)
-	codex_btn.pressed.connect(func() -> void: _open_codex_modal(-1))
-	row.add_child(codex_btn)
+	turn_log_rich_lbl = RichTextLabel.new()
+	turn_log_rich_lbl.bbcode_enabled = true
+	turn_log_rich_lbl.scroll_following = true
+	turn_log_rich_lbl.meta_underlined = true
+	turn_log_rich_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	turn_log_rich_lbl.add_theme_font_size_override("normal_font_size", DuelTheme.FONT_UI)
+	turn_log_rich_lbl.add_theme_color_override("default_color", Color("#cbd5e1"))
+	turn_log_rich_lbl.meta_hover_started.connect(_on_meta_hover_started)
+	turn_log_rich_lbl.meta_hover_ended.connect(_on_meta_hover_ended)
+	util_vb.add_child(turn_log_rich_lbl)
 
-	sidebar_toggle_btn = Button.new()
-	sidebar_toggle_btn.text = "Panel ▸"
-	_style_hud_button(sidebar_toggle_btn, 0.0, true)
-	_wire_hud_tooltip(sidebar_toggle_btn, "Info Sidebar", "Toggle the Rival Stack, Turn Log, and Your Cycle side panel.", DuelTheme.ACCENT_GOLD)
-	sidebar_toggle_btn.pressed.connect(_toggle_right_sidebar)
-	row.add_child(sidebar_toggle_btn)
+	# 3. BOTTOM: Player Hero Totem (identical HeroTotemWidget component!)
+	var player_totem := HeroTotemWidget.new()
+	player_totem_ref = player_totem
+	player_totem.build(false)
+	parent.add_child(player_totem)
+	player_portrait_box = player_totem.portrait_box
+	player_portrait_tex = player_totem.portrait_tex
+	player_portrait_mat = player_totem.portrait_mat
+	player_hero_lbl = player_totem.name_lbl
+	player_deck_lbl = player_totem.deck_lbl
+	player_status_pill = player_totem.status_pill
+	player_status_lbl = player_totem.status_lbl
+	player_hp_bar = player_totem.hp_bar
+	player_hp_val_lbl = player_totem.hp_val_lbl
+	player_shield_badge = player_totem.shield_badge
+	player_shield_lbl = player_totem.shield_lbl
+	sig_btn = player_totem.sig_btn
+	charge_box = player_totem.pills_box
+	undo_channel_btn = player_totem.undo_btn
+	player_scrap_btn = player_totem.scrap_btn
 
-	menu_btn = Button.new()
-	menu_btn.text = "Menu"
-	_style_hud_button(menu_btn, 0.0, true)
-	menu_btn.pressed.connect(_toggle_menu_modal)
-	row.add_child(menu_btn)
+	_wire_hud_tooltip(player_deck_lbl, "Your Deck", "Cards remaining in your deck. Channeled cards cycle back to the bottom in the order you stack them.", DuelTheme.TEXT_PRIMARY)
+	_wire_hud_tooltip(player_status_pill, "Revenge", "Active because you lost HP on your rival's last turn. Unlocks Revenge bonuses on Brawl cards.", Color("#f43f5e"))
+	sig_btn.pressed.connect(_on_signature_pressed)
+	sig_btn.mouse_entered.connect(_show_signature_hover_preview)
+	sig_btn.mouse_exited.connect(_hide_signature_hover_preview)
+	undo_channel_btn.pressed.connect(_on_undo_channel_pressed)
+	player_scrap_btn.pressed.connect(func() -> void: _open_scrap_modal(HUMAN_IDX))
 
 
 func _build_center_arena(parent: VBoxContainer) -> void:
@@ -1494,8 +1457,8 @@ func _build_center_arena(parent: VBoxContainer) -> void:
 	var arena_pad := MarginContainer.new()
 	arena_pad.add_theme_constant_override("margin_left", 14)
 	arena_pad.add_theme_constant_override("margin_right", 14)
-	arena_pad.add_theme_constant_override("margin_top", 26)
-	arena_pad.add_theme_constant_override("margin_bottom", 8)
+	arena_pad.add_theme_constant_override("margin_top", 44)
+	arena_pad.add_theme_constant_override("margin_bottom", 6)
 	arena_panel.add_child(arena_pad)
 
 	var center_vbox := VBoxContainer.new()
@@ -1621,127 +1584,25 @@ func _build_center_arena(parent: VBoxContainer) -> void:
 
 func _build_bottom_player_area(parent: VBoxContainer) -> void:
 	var bottom_panel := PanelContainer.new()
-	bottom_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_BRASS, 2, 10, 10))
+	bottom_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_BRASS, 2, 10, 6))
 	parent.add_child(bottom_panel)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 8)
-	bottom_panel.add_child(vbox)
-
-	var hud_row := HBoxContainer.new()
-	hud_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(hud_row)
-
-	var pl_port: Dictionary = _make_framed_portrait(Vector2(50, 50), DuelTheme.BORDER_BRASS, true)
-	player_portrait_box = pl_port["box"] as PanelContainer
-	player_portrait_tex = pl_port["tex"] as TextureRect
-	player_portrait_mat = pl_port["mat"] as ShaderMaterial
-	hud_row.add_child(player_portrait_box)
-
-	var pl_id_col := VBoxContainer.new()
-	pl_id_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	pl_id_col.add_theme_constant_override("separation", 3)
-	hud_row.add_child(pl_id_col)
-
-	var pl_name_row := HBoxContainer.new()
-	pl_name_row.add_theme_constant_override("separation", 6)
-	pl_id_col.add_child(pl_name_row)
-
-	player_hero_lbl = Label.new()
-	player_hero_lbl.text = "Sera"
-	var pl_disp_f: Font = DuelTheme.get_display_font()
-	if pl_disp_f != null:
-		player_hero_lbl.add_theme_font_override("font", pl_disp_f)
-	player_hero_lbl.add_theme_font_size_override("font_size", 17)
-	pl_name_row.add_child(player_hero_lbl)
-
-	player_deck_lbl = Label.new()
-	player_deck_lbl.text = "Deck 20"
-	player_deck_lbl.add_theme_font_size_override("font_size", 14)
-	player_deck_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
-	_wire_hud_tooltip(player_deck_lbl, "Your Deck", "Cards remaining in your deck. Channeled cards cycle back to the bottom in the order you stack them.", DuelTheme.TEXT_PRIMARY)
-	pl_name_row.add_child(player_deck_lbl)
-
-	player_status_pill = PanelContainer.new()
-	player_status_pill.visible = false
-	_wire_hud_tooltip(player_status_pill, "Revenge", "Active because you lost HP on your rival's last turn. Unlocks Revenge bonuses on Brawl cards.", Color("#f43f5e"))
-	player_status_pill.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#3b1220"), Color("#f43f5e"), 1, 5, 3))
-	player_status_lbl = Label.new()
-	player_status_lbl.add_theme_font_size_override("font_size", 13)
-	player_status_lbl.add_theme_color_override("font_color", Color("#fecdd3"))
-	player_status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	player_status_pill.add_child(player_status_lbl)
-	pl_name_row.add_child(player_status_pill)
-
-	var pl_hp_ui: Dictionary = _make_hp_and_shield_cluster()
-	player_hp_bar = pl_hp_ui["bar"] as ProgressBar
-	player_hp_val_lbl = pl_hp_ui["val_lbl"] as Label
-	player_shield_badge = pl_hp_ui["sh_badge"] as PanelContainer
-	player_shield_lbl = pl_hp_ui["sh_lbl"] as Label
-	pl_id_col.add_child(pl_hp_ui["row"] as Control)
-
-	hud_row.add_child(_make_hud_divider())
-
-	sig_btn = Button.new()
-	sig_btn.text = "Signature"
-	sig_btn.icon = DuelIcon.get_kind_texture(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD, 16)
-	_style_hud_button(sig_btn)
-	sig_btn.custom_minimum_size = Vector2(0.0, 40.0)
-	var sig_disp_f: Font = DuelTheme.get_display_font()
-	if sig_disp_f != null:
-		sig_btn.add_theme_font_override("font", sig_disp_f)
-	sig_btn.pressed.connect(_on_signature_pressed)
-	sig_btn.mouse_entered.connect(_show_signature_hover_preview)
-	sig_btn.mouse_exited.connect(_hide_signature_hover_preview)
-	hud_row.add_child(sig_btn)
-
-	charge_box = HBoxContainer.new()
-	charge_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	charge_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	charge_box.add_theme_constant_override("separation", 8)
-	hud_row.add_child(charge_box)
-
-	hud_row.add_child(_make_hud_divider())
-
-	undo_channel_btn = Button.new()
-	undo_channel_btn.text = "↺ Undo"
-	_style_hud_button(undo_channel_btn, 0.0, true)
-	undo_channel_btn.pressed.connect(_on_undo_channel_pressed)
-	hud_row.add_child(undo_channel_btn)
-
-	player_scrap_btn = Button.new()
-	player_scrap_btn.text = "Scrap (0)"
-	_style_hud_button(player_scrap_btn, 0.0, true)
-	player_scrap_btn.pressed.connect(func() -> void: _open_scrap_modal(HUMAN_IDX))
-	hud_row.add_child(player_scrap_btn)
-
-	end_turn_btn = Button.new()
-	end_turn_btn.text = "END TURN"
-	_style_hud_button(end_turn_btn, 134.0)
-	end_turn_btn.custom_minimum_size = Vector2(134.0, 40.0)
-	var et_disp_f: Font = DuelTheme.get_display_font()
-	if et_disp_f != null:
-		end_turn_btn.add_theme_font_override("font", et_disp_f)
-	end_turn_btn.add_theme_font_size_override("font_size", 15)
-	end_turn_btn.pressed.connect(_on_end_turn_pressed)
-	hud_row.add_child(end_turn_btn)
 
 	var cards_row := HBoxContainer.new()
 	cards_row.add_theme_constant_override("separation", 8)
-	vbox.add_child(cards_row)
+	bottom_panel.add_child(cards_row)
 
 	var hand_scroll := ScrollContainer.new()
 	hand_scroll.name = "HandScroll"
 	hand_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	hand_scroll.custom_minimum_size = Vector2(0, 372)
+	hand_scroll.custom_minimum_size = Vector2(0, 376)
 	cards_row.add_child(hand_scroll)
 
 	# Compact headroom inside ScrollContainer (dragged cards use top_level=true so they never clip!)
 	var hand_pad := MarginContainer.new()
 	hand_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hand_pad.add_theme_constant_override("margin_top", 8)
-	hand_pad.add_theme_constant_override("margin_bottom", 6)
+	hand_pad.add_theme_constant_override("margin_top", 12)
+	hand_pad.add_theme_constant_override("margin_bottom", 4)
 	hand_pad.add_theme_constant_override("margin_left", 6)
 	hand_pad.add_theme_constant_override("margin_right", 6)
 	hand_scroll.add_child(hand_pad)
@@ -1759,11 +1620,53 @@ func _build_bottom_player_area(parent: VBoxContainer) -> void:
 
 
 func _build_right_sidebar(parent: VBoxContainer) -> void:
+	var disp_f: Font = DuelTheme.get_display_font()
+
+	# 0. TOP: Quiet Utility Chrome Row (Gallery, Panel Toggle, Menu)
+	var util_row := HBoxContainer.new()
+	util_row.add_theme_constant_override("separation", 6)
+	parent.add_child(util_row)
+
+	codex_btn = Button.new()
+	codex_btn.text = "Gallery"
+	_style_hud_button(codex_btn, 0.0, true)
+	codex_btn.custom_minimum_size = Vector2(0.0, 34.0)
+	codex_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	codex_btn.add_theme_font_size_override("font_size", 14)
+	codex_btn.pressed.connect(func() -> void: _open_codex_modal(-1))
+	util_row.add_child(codex_btn)
+
+	sidebar_toggle_btn = Button.new()
+	sidebar_toggle_btn.text = "Panel ▸"
+	_style_hud_button(sidebar_toggle_btn, 0.0, true)
+	sidebar_toggle_btn.custom_minimum_size = Vector2(0.0, 34.0)
+	sidebar_toggle_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sidebar_toggle_btn.add_theme_font_size_override("font_size", 14)
+	_wire_hud_tooltip(sidebar_toggle_btn, "Cycle Trackers", "Toggle the Rival Stack and Your Cycle panels.", DuelTheme.ACCENT_GOLD)
+	sidebar_toggle_btn.pressed.connect(_toggle_right_sidebar)
+	util_row.add_child(sidebar_toggle_btn)
+
+	menu_btn = Button.new()
+	menu_btn.text = "Menu"
+	_style_hud_button(menu_btn, 0.0, true)
+	menu_btn.custom_minimum_size = Vector2(0.0, 34.0)
+	menu_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	menu_btn.add_theme_font_size_override("font_size", 14)
+	menu_btn.pressed.connect(_toggle_menu_modal)
+	util_row.add_child(menu_btn)
+
+	# Collapsed-mode top spacer (keeps END TURN centered when trackers are hidden)
+	_sidebar_top_sp = Control.new()
+	_sidebar_top_sp.visible = false
+	_sidebar_top_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(_sidebar_top_sp)
+
 	# 1. TOP: Rival Public Channel Sections (Exact order inside each turn-section hidden!)
 	var rival_panel := PanelContainer.new()
+	_rival_stack_panel = rival_panel
 	rival_panel.name = "RivalStackPanel"
 	rival_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rival_panel.size_flags_stretch_ratio = 1.05
+	rival_panel.size_flags_stretch_ratio = 1.0
 	rival_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_SUBTLE, 2, 8, 10))
 	parent.add_child(rival_panel)
 
@@ -1793,40 +1696,24 @@ func _build_right_sidebar(parent: VBoxContainer) -> void:
 	rival_cycle_vbox.add_theme_constant_override("separation", 6)
 	r_scroll.add_child(rival_cycle_vbox)
 
-	# 2. MIDDLE: Current Turn Combat Log (auto-resets each turn, hover card names to preview)
-	var turn_log_panel := PanelContainer.new()
-	turn_log_panel.name = "TurnLogPanel"
-	turn_log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	turn_log_panel.size_flags_stretch_ratio = 0.85
-	turn_log_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0e1422"), DuelTheme.BORDER_SUBTLE, 2, 8, 8))
-	parent.add_child(turn_log_panel)
-
-	var tl_vbox := VBoxContainer.new()
-	tl_vbox.add_theme_constant_override("separation", 4)
-	turn_log_panel.add_child(tl_vbox)
-
-	turn_log_title_lbl = Label.new()
-	turn_log_title_lbl.text = "TURN 1 LOG"
-	turn_log_title_lbl.add_theme_font_size_override("font_size", 15)
-	turn_log_title_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
-	tl_vbox.add_child(turn_log_title_lbl)
-
-	turn_log_rich_lbl = RichTextLabel.new()
-	turn_log_rich_lbl.bbcode_enabled = true
-	turn_log_rich_lbl.scroll_following = true
-	turn_log_rich_lbl.meta_underlined = true
-	turn_log_rich_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	turn_log_rich_lbl.add_theme_font_size_override("normal_font_size", 15)
-	turn_log_rich_lbl.add_theme_color_override("default_color", DuelTheme.TEXT_PRIMARY)
-	turn_log_rich_lbl.meta_hover_started.connect(_on_meta_hover_started)
-	turn_log_rich_lbl.meta_hover_ended.connect(_on_meta_hover_ended)
-	tl_vbox.add_child(turn_log_rich_lbl)
+	# 2. CENTERLINE: Iconic END TURN Button right between Rival Stack & Your Cycle!
+	end_turn_btn = Button.new()
+	end_turn_btn.text = "END TURN"
+	_style_hud_button(end_turn_btn, 0.0)
+	end_turn_btn.custom_minimum_size = Vector2(0.0, 58.0)
+	end_turn_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if disp_f != null:
+		end_turn_btn.add_theme_font_override("font", disp_f)
+	end_turn_btn.add_theme_font_size_override("font_size", 17)
+	end_turn_btn.pressed.connect(_on_end_turn_pressed)
+	parent.add_child(end_turn_btn)
 
 	# 3. BOTTOM: Personal Cycle Tracker Ribbon (Exact ordered stack!)
 	var cycle_panel := PanelContainer.new()
+	_your_cycle_panel = cycle_panel
 	cycle_panel.name = "YourCyclePanel"
 	cycle_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cycle_panel.size_flags_stretch_ratio = 1.05
+	cycle_panel.size_flags_stretch_ratio = 1.0
 	cycle_panel.add_theme_stylebox_override("panel", DuelTheme.make_box(DuelTheme.PANEL_BG, DuelTheme.BORDER_BRASS, 2, 8, 10))
 	parent.add_child(cycle_panel)
 
@@ -1856,9 +1743,16 @@ func _build_right_sidebar(parent: VBoxContainer) -> void:
 	cycle_list_vbox.add_theme_constant_override("separation", 4)
 	cycle_scroll.add_child(cycle_list_vbox)
 
+	# Collapsed-mode bottom spacer
+	_sidebar_btm_sp = Control.new()
+	_sidebar_btm_sp.visible = false
+	_sidebar_btm_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(_sidebar_btm_sp)
+
 
 func _build_hero_select_modal() -> void:
 	hero_select_modal = PanelContainer.new()
+	hero_select_modal.z_index = 60
 	hero_select_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hero_select_modal.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.04, 0.05, 0.09, 0.95), DuelTheme.BORDER_BRASS, 2, 0, 20))
 	add_child(hero_select_modal)
@@ -1982,8 +1876,8 @@ func _add_hero_choice_card(parent: GridContainer, h_id: StringName, heading: Str
 		var badge_row := HBoxContainer.new()
 		badge_row.add_theme_constant_override("separation", 6)
 		vb.add_child(badge_row)
-		badge_row.add_child(DuelIcon.make_style_pill(hdef.primary_style, DuelTypes.style_name(hdef.primary_style).to_upper(), 11, 14.0))
-		badge_row.add_child(DuelIcon.make_style_pill(hdef.secondary_style, DuelTypes.style_name(hdef.secondary_style).to_upper(), 11, 14.0))
+		badge_row.add_child(DuelIcon.make_style_pill(hdef.primary_style))
+		badge_row.add_child(DuelIcon.make_style_pill(hdef.secondary_style))
 
 	var d_rtl := RichTextLabel.new()
 	d_rtl.bbcode_enabled = true
@@ -2016,6 +1910,7 @@ func _add_hero_choice_card(parent: GridContainer, h_id: StringName, heading: Str
 
 func _build_scrap_modal() -> void:
 	scrap_modal = PanelContainer.new()
+	scrap_modal.z_index = 60
 	scrap_modal.visible = false
 	scrap_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scrap_modal.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.04, 0.05, 0.09, 0.93), DuelTheme.BORDER_SUBTLE, 2, 0, 28))
@@ -2063,189 +1958,18 @@ func _build_scrap_modal() -> void:
 
 
 func _build_codex_modal() -> void:
-	codex_modal = PanelContainer.new()
-	codex_modal.visible = false
-	codex_modal.z_index = 40
-	codex_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	codex_modal.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.04, 0.05, 0.09, 0.96), DuelTheme.BORDER_BRASS, 2, 0, 24))
+	codex_modal = CardGalleryModal.new()
+	codex_modal.build()
+	codex_modal.closed.connect(_restore_default_focus)
+	codex_modal.card_widget_created.connect(_wire_keyword_tooltip)
 	add_child(codex_modal)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	codex_modal.add_child(vb)
-
-	# Row 1: Title + Style Filters + Close
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 6)
-	vb.add_child(header)
-
-	codex_title_lbl = Label.new()
-	codex_title_lbl.text = "CARD GALLERY"
-	codex_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var disp_f: Font = DuelTheme.get_display_font()
-	if disp_f != null:
-		codex_title_lbl.add_theme_font_override("font", disp_f)
-	codex_title_lbl.add_theme_font_size_override("font_size", 22)
-	codex_title_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-	header.add_child(codex_title_lbl)
-
-	codex_style_btns.clear()
-	for f_opt: Dictionary in [
-		{"st": -1, "lbl": "All"},
-		{"st": int(DuelTypes.Style.COMMON), "lbl": "Common"},
-		{"st": int(DuelTypes.Style.HEX), "lbl": "Hex"},
-		{"st": int(DuelTypes.Style.BRAWL), "lbl": "Brawl"},
-		{"st": int(DuelTypes.Style.SHADOW), "lbl": "Shadow"},
-		{"st": int(DuelTypes.Style.CHEM), "lbl": "Chem"},
-		{"st": int(DuelTypes.Style.NULL_STYLE), "lbl": "Null"},
-		{"st": int(DuelTypes.Style.FORGE), "lbl": "Forge"},
-		{"st": int(DuelTypes.Style.PULSE), "lbl": "Pulse"},
-	]:
-		var st_val: int = int(f_opt["st"])
-		var fb := Button.new()
-		fb.text = String(f_opt["lbl"])
-		fb.custom_minimum_size = Vector2(0, 34)
-		if st_val >= 0:
-			fb.icon = DuelIcon.get_style_texture(st_val as DuelTypes.Style, 14)
-		fb.pressed.connect(func() -> void: _open_codex_modal(st_val))
-		header.add_child(fb)
-		codex_style_btns[st_val] = fb
-
-	var close_b := Button.new()
-	close_b.name = "CloseCodexBtn"
-	close_b.text = "Close (Esc)"
-	close_b.custom_minimum_size = Vector2(0, 34)
-	DuelTheme.style_action_button(close_b, &"neutral", false, 8, 12, 4)
-	close_b.pressed.connect(func() -> void:
-		codex_modal.visible = false
-		_restore_default_focus()
-	)
-	header.add_child(close_b)
-
-	# Row 2: Search + Type + Cost + Channel Charge + Keyword + Clear Filters
-	var filter_row := HBoxContainer.new()
-	filter_row.add_theme_constant_override("separation", 8)
-	vb.add_child(filter_row)
-
-	codex_search_edit = LineEdit.new()
-	codex_search_edit.placeholder_text = "Search card name or text..."
-	codex_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	codex_search_edit.custom_minimum_size = Vector2(220, 34)
-	codex_search_edit.text_changed.connect(func(new_t: String) -> void:
-		codex_search_text = new_t.strip_edges().to_lower()
-		_refresh_codex_grid()
-	)
-	filter_row.add_child(codex_search_edit)
-
-	codex_type_opt = OptionButton.new()
-	codex_type_opt.custom_minimum_size = Vector2(130, 34)
-	codex_type_opt.add_item("All Types", -1)
-	codex_type_opt.add_item("⚔ Attack", int(DuelTypes.CardType.ATTACK))
-	codex_type_opt.add_item("✦ Technique", int(DuelTypes.CardType.TECHNIQUE))
-	codex_type_opt.item_selected.connect(func(idx: int) -> void:
-		codex_filter_type = codex_type_opt.get_item_id(idx)
-		_refresh_codex_grid()
-	)
-	filter_row.add_child(codex_type_opt)
-
-	codex_cost_opt = OptionButton.new()
-	codex_cost_opt.custom_minimum_size = Vector2(118, 34)
-	codex_cost_opt.add_item("Any Cost", -1)
-	codex_cost_opt.add_item("● 0 Cost", 0)
-	codex_cost_opt.add_item("● 1 Cost", 1)
-	codex_cost_opt.add_item("● 2 Cost", 2)
-	codex_cost_opt.add_item("● 3+ Cost", 3)
-	codex_cost_opt.item_selected.connect(func(idx: int) -> void:
-		codex_filter_cost = codex_cost_opt.get_item_id(idx)
-		_refresh_codex_grid()
-	)
-	filter_row.add_child(codex_cost_opt)
-
-	codex_charge_opt = OptionButton.new()
-	codex_charge_opt.custom_minimum_size = Vector2(132, 34)
-	codex_charge_opt.add_item("Any Channel", -1)
-	codex_charge_opt.add_item("● +1 Charge", 1)
-	codex_charge_opt.add_item("● +2 Charge", 2)
-	codex_charge_opt.add_item("● +3 Charge", 3)
-	codex_charge_opt.item_selected.connect(func(idx: int) -> void:
-		codex_filter_charge = codex_charge_opt.get_item_id(idx)
-		_refresh_codex_grid()
-	)
-	filter_row.add_child(codex_charge_opt)
-
-	codex_kw_opt = OptionButton.new()
-	codex_kw_opt.custom_minimum_size = Vector2(148, 34)
-	var kw_opts: Array[String] = [
-		"Any Keyword", "Chain", "Counter", "Overclock", "Sync",
-		"Chambered", "On-Hit", "Shield", "Revenge", "Salvage", "Reforge", "Momentum",
-	]
-	for kw_s: String in kw_opts:
-		codex_kw_opt.add_item(kw_s)
-	codex_kw_opt.item_selected.connect(func(idx: int) -> void:
-		codex_filter_keyword = "" if idx == 0 else kw_opts[idx]
-		_refresh_codex_grid()
-	)
-	filter_row.add_child(codex_kw_opt)
-
-	var clear_f_btn := Button.new()
-	clear_f_btn.text = "Clear Filters"
-	clear_f_btn.custom_minimum_size = Vector2(0, 34)
-	DuelTheme.style_action_button(clear_f_btn, &"neutral", false, 8, 12, 4)
-	clear_f_btn.pressed.connect(func() -> void:
-		codex_filter_style = -1
-		codex_filter_type = -1
-		codex_filter_cost = -1
-		codex_filter_charge = -1
-		codex_filter_keyword = ""
-		codex_search_text = ""
-		if codex_search_edit != null:
-			codex_search_edit.text = ""
-		if codex_type_opt != null:
-			codex_type_opt.select(0)
-		if codex_cost_opt != null:
-			codex_cost_opt.select(0)
-		if codex_charge_opt != null:
-			codex_charge_opt.select(0)
-		if codex_kw_opt != null:
-			codex_kw_opt.select(0)
-		_refresh_codex_grid()
-	)
-	filter_row.add_child(clear_f_btn)
-
-	var sub := RichTextLabel.new()
-	sub.bbcode_enabled = true
-	sub.fit_content = true
-	sub.scroll_active = false
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.add_theme_font_size_override("normal_font_size", 16)
-	sub.add_theme_color_override("default_color", DuelTheme.TEXT_MUTED)
-	sub.text = DuelIcon.format_syndicate_bbcode(
-		"Deckbuilding Rule: Any Hero may equip cards from their 2 Syndicate Styles PLUS any Common card (Common Charge does not trigger Style Sync).",
-		14
-	)
-	vb.add_child(sub)
-
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(sc)
-
-	var codex_pad := MarginContainer.new()
-	codex_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	codex_pad.add_theme_constant_override("margin_top", 12)
-	codex_pad.add_theme_constant_override("margin_bottom", 12)
-	codex_pad.add_theme_constant_override("margin_left", 10)
-	codex_pad.add_theme_constant_override("margin_right", 10)
-	sc.add_child(codex_pad)
-
-	codex_grid = HFlowContainer.new()
-	codex_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	codex_grid.add_theme_constant_override("h_separation", 10)
-	codex_grid.add_theme_constant_override("v_separation", 10)
-	codex_pad.add_child(codex_grid)
+	codex_grid = codex_modal.grid
+	_codex_entries = codex_modal.entries
 
 
 func _build_log_modal() -> void:
 	log_modal = PanelContainer.new()
+	log_modal.z_index = 60
 	log_modal.visible = false # Hidden by default per UX design!
 	log_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	log_modal.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.04, 0.05, 0.09, 0.90), DuelTheme.BORDER_SUBTLE, 2, 0, 36))
@@ -2294,6 +2018,7 @@ func _build_log_modal() -> void:
 
 func _build_menu_modal() -> void:
 	menu_modal = PanelContainer.new()
+	menu_modal.z_index = 60
 	menu_modal.visible = false
 	menu_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	menu_modal.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.04, 0.05, 0.09, 0.90), DuelTheme.BORDER_BRASS, 2, 0, 24))
@@ -2499,6 +2224,15 @@ func _build_settings_modal() -> void:
 	)
 	vb.add_child(settings_pace_btn)
 
+	settings_motion_btn = Button.new()
+	settings_motion_btn.text = "Motion & Shake: Reduced" if reduce_motion else "Motion & Shake: Full"
+	settings_motion_btn.pressed.connect(func() -> void:
+		reduce_motion = not reduce_motion
+		settings_motion_btn.text = "Motion & Shake: Reduced" if reduce_motion else "Motion & Shake: Full"
+		DuelAudio.play(&"ui_click", 0.0, 0.0)
+	)
+	vb.add_child(settings_motion_btn)
+
 	# Online Relay URL Row
 	var relay_lbl := Label.new()
 	relay_lbl.text = "Online Relay Server URL"
@@ -2547,6 +2281,8 @@ func _open_settings_modal() -> void:
 		settings_music_btn.text = "Ambient Music: On" if DuelAudio.music_enabled else "Ambient Music: Off"
 	if settings_pace_btn != null:
 		settings_pace_btn.text = "AI Speed: Normal" if ai_pace_scale > 0.75 else "AI Speed: Fast"
+	if settings_motion_btn != null:
+		settings_motion_btn.text = "Motion & Shake: Reduced" if reduce_motion else "Motion & Shake: Full"
 	if settings_relay_input != null:
 		DuelNetwork.ensure_settings_loaded()
 		settings_relay_input.text = DuelNetwork.relay_base_url
@@ -3022,28 +2758,7 @@ func _get_hero_portrait(hero_id: StringName) -> Texture2D:
 
 
 func _make_framed_portrait(sz: Vector2, border_col: Color, with_shader: bool = false) -> Dictionary:
-	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0b0f19"), border_col, 2, 7, 2))
-	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var tex := TextureRect.new()
-	tex.custom_minimum_size = sz
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(tex)
-
-	var smat: ShaderMaterial = null
-	if with_shader:
-		var overlay := ColorRect.new()
-		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		smat = ShaderMaterial.new()
-		smat.shader = PORTRAIT_FRAME_SHADER
-		overlay.material = smat
-		tex.add_child(overlay)
-
-	return {"box": box, "tex": tex, "mat": smat}
+	return UiComponents.make_hero_portrait(sz, border_col, with_shader, 7)
 
 
 func _make_arena_hero_badge(p: PlayerState, ignore_sh: bool = false) -> VBoxContainer:
@@ -3073,7 +2788,7 @@ func _make_arena_hero_badge(p: PlayerState, ignore_sh: bool = false) -> VBoxCont
 		sh_hb.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, sh_col, 12.0))
 		var sh_lbl := Label.new()
 		sh_lbl.text = ("%d IGNORED" % p.shield) if ignore_sh else ("%d SHD" % p.shield)
-		sh_lbl.add_theme_font_size_override("font_size", 11)
+		sh_lbl.add_theme_font_size_override("font_size", 13)
 		sh_lbl.add_theme_color_override("font_color", Color("#fca5a5") if ignore_sh else Color("#7dd3fc"))
 		sh_hb.add_child(sh_lbl)
 		sh_pill.add_child(sh_hb)
@@ -3113,14 +2828,14 @@ func _make_arena_shield_tile(shield_val: int, ignore_sh: bool) -> PanelContainer
 	var ttl := Label.new()
 	ttl.text = "SHIELD"
 	ttl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ttl.add_theme_font_size_override("font_size", 11)
+	ttl.add_theme_font_size_override("font_size", 13)
 	ttl.add_theme_color_override("font_color", Color("#fca5a5") if ignore_sh else Color("#bae6fd"))
 	vb.add_child(ttl)
 
 	var sub := Label.new()
 	sub.text = "Ignored!" if ignore_sh else "Auto-Blocks"
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 10)
+	sub.add_theme_font_size_override("font_size", 13)
 	sub.add_theme_color_override("font_color", Color("#f87171") if ignore_sh else Color("#64748b"))
 	vb.add_child(sub)
 
@@ -3200,7 +2915,7 @@ func _make_signature_plaque(hero: HeroDef, atk_name: String, atk_pwr: int, sz: V
 	sub_row.add_child(DuelIcon.make_style(hero.primary_style, 11.0))
 	var tag := Label.new()
 	tag.text = hero.display_name.to_upper()
-	tag.add_theme_font_size_override("font_size", 10)
+	tag.add_theme_font_size_override("font_size", 13)
 	tag.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	sub_row.add_child(tag)
 	title_vb.add_child(sub_row)
@@ -3292,7 +3007,7 @@ func _make_signature_plaque(hero: HeroDef, atk_name: String, atk_pwr: int, sz: V
 	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	foot_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	foot_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot_lbl.add_theme_font_size_override("font_size", 10)
+	foot_lbl.add_theme_font_size_override("font_size", 13)
 	foot_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 	footer_row.add_child(foot_lbl)
 
@@ -3304,7 +3019,7 @@ func _make_signature_plaque(hero: HeroDef, atk_name: String, atk_pwr: int, sz: V
 
 
 func add_trauma(amount: float) -> void:
-	if fast_ai:
+	if fast_ai or reduce_motion:
 		return
 	trauma = clampf(trauma + amount, 0.0, 1.0)
 
@@ -3350,7 +3065,7 @@ func _spawn_popup(anchor_ctrl: Control, text: String, col: Color, font_sz: int =
 
 
 func trigger_hit_stop(duration: float = 0.055, slow: float = 0.08) -> void:
-	if fast_ai or DisplayServer.get_name() == "headless" or not is_inside_tree():
+	if fast_ai or reduce_motion or DisplayServer.get_name() == "headless" or not is_inside_tree():
 		return
 	_hit_stop_id += 1
 	var my_id: int = _hit_stop_id
@@ -3377,44 +3092,89 @@ func _refresh_rival_hand(rival: PlayerState) -> void:
 	_clear_children(rival_hand_box)
 	var n: int = rival.hand.size()
 	var accent: Color = rival.hero.accent_color
+	var disp_f: Font = DuelTheme.get_display_font()
+
+	# Clear Hand count pill beside the fanned card backs
+	var cnt_pill := PanelContainer.new()
+	cnt_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cnt_pill.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(Color("#0d1322"), accent.darkened(0.25), 1, 10, 10, 4))
+	_wire_hud_tooltip(cnt_pill, "Rival Hand (%d)" % n, "Cards currently in %s's hand." % rival.hero.display_name, accent.lightened(0.2))
+	var cnt_lbl := Label.new()
+	cnt_lbl.text = "HAND %d" % n
+	if disp_f != null:
+		cnt_lbl.add_theme_font_override("font", disp_f)
+	cnt_lbl.add_theme_font_size_override("font_size", 14)
+	cnt_lbl.add_theme_color_override("font_color", accent.lightened(0.30) if n > 0 else DuelTheme.TEXT_MUTED)
+	cnt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cnt_pill.add_child(cnt_lbl)
+	rival_hand_box.add_child(cnt_pill)
+
+	if n > 0:
+		var lead_sp := Control.new()
+		lead_sp.custom_minimum_size = Vector2(14.0, 1.0)
+		lead_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rival_hand_box.add_child(lead_sp)
+
 	for i: int in range(n):
 		var back := PanelContainer.new()
-		back.custom_minimum_size = Vector2(28.0, 34.0)
-		back.pivot_offset = Vector2(14.0, 17.0)
+		back.custom_minimum_size = Vector2(46.0, 62.0)
+		back.pivot_offset = Vector2(23.0, 31.0)
 		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb := DuelTheme.make_box(Color("#12192b"), accent.darkened(0.18), 1, 5, 2)
-		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
-		sb.shadow_size = 3
+		var sb := DuelTheme.make_box(Color("#12192b"), accent.darkened(0.10), 2, 7, 4)
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+		sb.shadow_size = 5
 		back.add_theme_stylebox_override("panel", sb)
-		var inner := Label.new()
-		inner.text = "●"
-		inner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		inner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		inner.add_theme_font_size_override("font_size", 11)
-		inner.add_theme_color_override("font_color", Color(accent.r, accent.g, accent.b, 0.55))
-		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		back.add_child(inner)
+
+		var inner_frame := PanelContainer.new()
+		inner_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		inner_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		inner_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner_frame.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1220"), Color(accent.r, accent.g, accent.b, 0.35), 1, 4, 2))
+		back.add_child(inner_frame)
+
+		var emblem_c := CenterContainer.new()
+		emblem_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		emblem_c.add_child(DuelIcon.make_style(rival.hero.primary_style, 18.0))
+		inner_frame.add_child(emblem_c)
+
 		if n > 1:
 			var t: float = (float(i) / float(n - 1)) * 2.0 - 1.0
-			back.rotation = deg_to_rad(-t * minf(5.5, 1.8 * float(n - 1)))
+			back.rotation = deg_to_rad(-t * minf(6.5, 2.0 * float(n - 1)))
 		rival_hand_box.add_child(back)
+
 	if rival.chamber != null:
 		var spacer := Control.new()
-		spacer.custom_minimum_size = Vector2(16.0, 1.0)
+		spacer.custom_minimum_size = Vector2(20.0, 1.0)
 		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rival_hand_box.add_child(spacer)
 		var ch_back := PanelContainer.new()
-		ch_back.custom_minimum_size = Vector2(36.0, 34.0)
+		ch_back.custom_minimum_size = Vector2(54.0, 62.0)
 		_wire_hud_tooltip(ch_back, "Rival Chamber", "1 hidden card set in Chamber. Your rival can play it on their turn or flip it as a Counter when Guarding.", DuelTheme.ACCENT_GOLD)
-		ch_back.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#1d1a10"), DuelTheme.ACCENT_GOLD.darkened(0.12), 1, 5, 2))
+		var ch_sb := DuelTheme.make_box(Color("#1d1a10"), DuelTheme.ACCENT_GOLD, 2, 7, 4)
+		ch_sb.shadow_color = Color(1.0, 0.78, 0.22, 0.28)
+		ch_sb.shadow_size = 5
+		ch_back.add_theme_stylebox_override("panel", ch_sb)
+		var ch_vb := VBoxContainer.new()
+		ch_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		ch_vb.add_theme_constant_override("separation", 2)
+		ch_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch_back.add_child(ch_vb)
+		var ch_ico := Label.new()
+		ch_ico.text = "◎"
+		ch_ico.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ch_ico.add_theme_font_size_override("font_size", 18)
+		ch_ico.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+		ch_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ch_vb.add_child(ch_ico)
 		var ch_lbl := Label.new()
 		ch_lbl.text = "CHM"
 		ch_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ch_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		ch_lbl.add_theme_font_size_override("font_size", 10)
+		if disp_f != null:
+			ch_lbl.add_theme_font_override("font", disp_f)
+		ch_lbl.add_theme_font_size_override("font_size", 13)
 		ch_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
 		ch_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ch_back.add_child(ch_lbl)
+		ch_vb.add_child(ch_lbl)
 		rival_hand_box.add_child(ch_back)
 
 
@@ -3744,6 +3504,7 @@ func _on_engine_state_changed() -> void:
 
 	if engine.phase != DuelTypes.TurnPhase.END_CHAMBER:
 		flush_chamber_checked = false
+	pending_chamber_uid = -1
 
 	_refresh_ui()
 	_emit_state_juice()
@@ -3761,8 +3522,6 @@ func _on_engine_log_added(entry: String) -> void:
 		if engine.turn_number != _turn_log_turn_number:
 			_turn_log_turn_number = engine.turn_number
 			turn_log_rich_lbl.clear()
-			if turn_log_title_lbl != null:
-				turn_log_title_lbl.text = "TURN %d LOG" % engine.turn_number
 		turn_log_rich_lbl.append_text(linked)
 	if log_toggle_btn != null:
 		log_toggle_btn.text = "Log (%d)" % engine.event_log.size()
@@ -3806,7 +3565,7 @@ func _refresh_ui() -> void:
 	top_status_lbl.text = g_prefix + rival.hero.display_name + ("  ●" if prio == AI_IDX and engine.winner == -1 else "")
 	top_status_lbl.add_theme_color_override("font_color", rival.hero.accent_color.lightened(0.25))
 	if opp_deck_lbl != null:
-		opp_deck_lbl.text = "·  Deck %d" % rival.deck.size()
+		opp_deck_lbl.text = "Deck %d" % rival.deck.size()
 	_update_hp_and_shield_cluster(
 		opp_hp_bar, opp_hp_val_lbl, opp_shield_badge, opp_shield_lbl,
 		rival.hp, rival.max_hp, rival.shield
@@ -3819,62 +3578,17 @@ func _refresh_ui() -> void:
 		else:
 			opp_status_pill.visible = false
 
-	# Mirrored Rival Resource Strip: [Signature Medallion] [Action Gem] [Charge Core Rail] [Turn Badge]
+	# Rival Prominent Signature Card + Resource Row [Action Gem | Charge Core]
 	_clear_children(opp_pills_box)
 	var opp_disp_f: Font = DuelTheme.get_display_font()
-
-	# 1. Rival Signature Medallion (mirrors Player Signature button + hover preview!)
-	var r_accent: Color = rival.hero.accent_color
 	var r_sig_cost: int = rival.get_signature_cost()
 	var r_can_sig: bool = engine.can_activate_signature(AI_IDX)
-	var r_sig_cost_str: String = "FREE" if r_sig_cost == 0 else ("●%d" % r_sig_cost)
-	var r_sig_pill := PanelContainer.new()
-	r_sig_pill.custom_minimum_size = Vector2(0.0, 40.0)
-	r_sig_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	r_sig_pill.mouse_filter = Control.MOUSE_FILTER_STOP
-	r_sig_pill.mouse_default_cursor_shape = Control.CURSOR_HELP
-	r_sig_pill.mouse_entered.connect(func() -> void: _show_signature_hover_preview(AI_IDX, r_sig_pill))
-	r_sig_pill.mouse_exited.connect(_hide_signature_hover_preview)
-	if r_can_sig:
-		r_sig_pill.add_theme_stylebox_override(
-			"panel",
-			DuelTheme.make_beveled_box(
-				r_accent.darkened(0.68),
-				r_accent.lightened(0.15),
-				3, 18, 12, 4,
-				Color(r_accent.r, r_accent.g, r_accent.b, 0.36), 7
-			)
-		)
-	else:
-		r_sig_pill.add_theme_stylebox_override(
-			"panel",
-			DuelTheme.make_beveled_box(Color("#121724"), Color("#26324a"), 2, 18, 12, 4)
-		)
-	var r_sig_h := HBoxContainer.new()
-	r_sig_h.alignment = BoxContainer.ALIGNMENT_CENTER
-	r_sig_h.add_theme_constant_override("separation", 6)
-	r_sig_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r_sig_pill.add_child(r_sig_h)
-	var r_sig_ico := TextureRect.new()
-	r_sig_ico.texture = DuelIcon.get_kind_texture(DuelIcon.Kind.TYPE_SIGNATURE, DuelTheme.ACCENT_GOLD if r_can_sig else Color("#64748b"), 15)
-	r_sig_ico.custom_minimum_size = Vector2(15, 15)
-	r_sig_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	r_sig_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r_sig_h.add_child(r_sig_ico)
-	var r_sig_lbl := Label.new()
-	r_sig_lbl.text = ("%s  ✓" % rival.hero.signature_name.to_upper()) if rival.signature_used_this_turn else ("%s  [%s]" % [rival.hero.signature_name.to_upper(), r_sig_cost_str])
-	if opp_disp_f != null:
-		r_sig_lbl.add_theme_font_override("font", opp_disp_f)
-	r_sig_lbl.add_theme_font_size_override("font_size", 14)
-	r_sig_lbl.add_theme_color_override("font_color", Color("#fffbeb") if r_can_sig else Color("#64748b"))
-	r_sig_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	r_sig_h.add_child(r_sig_lbl)
-	opp_pills_box.add_child(r_sig_pill)
+	if rival_totem_ref != null:
+		rival_totem_ref.update_signature_card(rival.hero, r_sig_cost, r_can_sig, rival.signature_used_this_turn)
 
-	# 2. Rival Action Gem (mirrors Player Action Gem)
 	var r_has_act: bool = (rival.actions_remaining > 0 and engine.active_player == AI_IDX)
 	var r_act_pill := PanelContainer.new()
-	r_act_pill.custom_minimum_size = Vector2(58.0, 40.0)
+	r_act_pill.custom_minimum_size = Vector2(56.0, 34.0)
 	r_act_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wire_hud_tooltip(r_act_pill, "Rival Actions", "Actions your rival has left this turn. Non-Chain cards spend 1 Action.", DuelTheme.ACCENT_PLAYABLE)
 	r_act_pill.add_theme_stylebox_override(
@@ -3882,10 +3596,9 @@ func _refresh_ui() -> void:
 		DuelTheme.make_beveled_box(
 			Color("#0e3f2f") if r_has_act else Color("#121724"),
 			Color("#34d399") if r_has_act else Color("#26324a"),
-			3 if r_has_act else 2,
-			20, 12, 4,
-			Color(0.20, 0.92, 0.65, 0.35) if r_has_act else Color(0, 0, 0, 0),
-			7 if r_has_act else 0
+			2, 10, 8, 3,
+			Color(0.20, 0.92, 0.65, 0.30) if r_has_act else Color(0, 0, 0, 0),
+			5 if r_has_act else 0
 		)
 	)
 	var r_act_lbl := Label.new()
@@ -3894,16 +3607,16 @@ func _refresh_ui() -> void:
 	r_act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if opp_disp_f != null:
 		r_act_lbl.add_theme_font_override("font", opp_disp_f)
-	r_act_lbl.add_theme_font_size_override("font_size", 16)
+	r_act_lbl.add_theme_font_size_override("font_size", 15)
 	r_act_lbl.add_theme_color_override("font_color", Color("#a7f3d0") if r_has_act else Color("#64748b"))
 	r_act_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r_act_pill.add_child(r_act_lbl)
 	opp_pills_box.add_child(r_act_pill)
 
-	# 3. Rival Charge Core Rail (mirrors Player Charge Core Rail + glowing Style orbs!)
 	var r_tot_chg: int = rival.total_charge()
 	var r_chg_panel := PanelContainer.new()
-	r_chg_panel.custom_minimum_size = Vector2(0.0, 40.0)
+	r_chg_panel.custom_minimum_size = Vector2(0.0, 34.0)
+	r_chg_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r_chg_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wire_hud_tooltip(r_chg_panel, "Rival Charge (%d)" % r_tot_chg, "Floating Charge your rival has available to pay for cards or Signature this turn.", Color("#38bdf8"))
 	r_chg_panel.add_theme_stylebox_override(
@@ -3911,52 +3624,56 @@ func _refresh_ui() -> void:
 		DuelTheme.make_pill_box(
 			Color("#0d1526") if r_tot_chg > 0 else Color("#0c101c"),
 			Color("#38bdf8").darkened(0.25) if r_tot_chg > 0 else Color("#24304a"),
-			2 if r_tot_chg > 0 else 1, 20, 12, 4
+			2 if r_tot_chg > 0 else 1, 10, 8, 3
 		)
 	)
 	var r_chg_h := HBoxContainer.new()
 	r_chg_h.alignment = BoxContainer.ALIGNMENT_CENTER
-	r_chg_h.add_theme_constant_override("separation", 6)
+	r_chg_h.add_theme_constant_override("separation", 4)
 	r_chg_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r_chg_panel.add_child(r_chg_h)
+	var r_chg_dot := Panel.new()
+	r_chg_dot.custom_minimum_size = Vector2(8.0, 8.0)
+	r_chg_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r_chg_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r_dot_sb := StyleBoxFlat.new()
+	r_dot_sb.bg_color = Color("#7dd3fc") if r_tot_chg > 0 else Color("#64748b")
+	r_dot_sb.set_corner_radius_all(4)
+	r_chg_dot.add_theme_stylebox_override("panel", r_dot_sb)
+	r_chg_h.add_child(r_chg_dot)
 	var r_chg_num := Label.new()
-	r_chg_num.text = "%d CHG" % r_tot_chg if r_tot_chg == 0 else "%d" % r_tot_chg
+	r_chg_num.text = "%d" % r_tot_chg
 	r_chg_num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if opp_disp_f != null:
 		r_chg_num.add_theme_font_override("font", opp_disp_f)
-	r_chg_num.add_theme_font_size_override("font_size", 14 if r_tot_chg == 0 else 16)
+	r_chg_num.add_theme_font_size_override("font_size", 15)
 	r_chg_num.add_theme_color_override("font_color", Color("#7dd3fc") if r_tot_chg > 0 else Color("#64748b"))
 	r_chg_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r_chg_h.add_child(r_chg_num)
-	for st: DuelTypes.Style in rival.charge_pips:
+	for r_oi: int in range(mini(rival.charge_pips.size(), 4)):
+		var st: DuelTypes.Style = rival.charge_pips[r_oi]
 		var r_orb := PanelContainer.new()
 		var r_scol: Color = DuelTypes.style_color(st)
-		r_orb.custom_minimum_size = Vector2(26, 26)
+		r_orb.custom_minimum_size = Vector2(20, 20)
 		r_orb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_wire_hud_tooltip(r_orb, "%s Charge" % DuelTypes.style_name(st), "1 %s Charge available to pay costs or trigger Sync [%s]." % [DuelTypes.style_name(st), DuelTypes.style_name(st)], r_scol.lightened(0.25))
-		var r_orb_sb := DuelTheme.make_box(r_scol.darkened(0.32), r_scol.lightened(0.25), 2, 13, 2)
-		r_orb_sb.shadow_color = Color(r_scol.r, r_scol.g, r_scol.b, 0.55)
-		r_orb_sb.shadow_size = 5
+		var r_orb_sb := DuelTheme.make_box(r_scol.darkened(0.32), r_scol.lightened(0.25), 1, 10, 1)
 		r_orb.add_theme_stylebox_override("panel", r_orb_sb)
 		var r_orb_c := CenterContainer.new()
 		r_orb_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r_orb_c.add_child(DuelIcon.make_style(st, 13.0))
+		r_orb_c.add_child(DuelIcon.make_style(st, 11.0))
 		r_orb.add_child(r_orb_c)
 		r_chg_h.add_child(r_orb)
 	opp_pills_box.add_child(r_chg_panel)
 
-	# 4. Compact Turn Counter Chip
-	opp_pills_box.add_child(_make_hud_chip(
-		"T%d" % engine.turn_number, Color("#26334d"), DuelTheme.TEXT_MUTED,
-		"Current match turn number."
-	))
-	opp_scrap_btn.text = "Scrap (%d)" % rival.scrap.size()
+	if turn_rail_lbl != null:
+		turn_rail_lbl.text = "TURN %d" % engine.turn_number
+	opp_scrap_btn.text = "Rival Scrap (%d)" % rival.scrap.size()
 	log_toggle_btn.text = "Log (%d)" % engine.event_log.size()
 
-	# 2. Player Bottom HUD
+	# 2. Player Totem & Right Action Hub
 	player_hero_lbl.text = human.hero.display_name
 	player_hero_lbl.add_theme_color_override("font_color", human.hero.accent_color.lightened(0.25))
-	player_deck_lbl.text = "·  Deck %d" % human.deck.size()
+	player_deck_lbl.text = "Deck %d" % human.deck.size()
 	_update_hp_and_shield_cluster(
 		player_hp_bar, player_hp_val_lbl, player_shield_badge, player_shield_lbl,
 		human.hp, human.max_hp, human.shield
@@ -3971,10 +3688,9 @@ func _refresh_ui() -> void:
 	var can_sig: bool = engine.can_activate_signature(HUMAN_IDX)
 	var eff_sig_cost: int = human.get_signature_cost()
 	var h_accent: Color = human.hero.accent_color
-	var sig_cost_str: String = "FREE" if eff_sig_cost == 0 else ("●%d" % eff_sig_cost)
-	sig_btn.text = "%s  [%s]" % [human.hero.signature_name.to_upper(), sig_cost_str]
-	if human.signature_used_this_turn:
-		sig_btn.text = "%s  ✓" % human.hero.signature_name.to_upper()
+	if player_totem_ref != null:
+		player_totem_ref.update_signature_card(human.hero, eff_sig_cost, can_sig, human.signature_used_this_turn)
+	sig_btn.text = "USED ✓" if human.signature_used_this_turn else "ACTIVATE"
 	sig_btn.tooltip_text = ""
 	sig_btn.disabled = not can_sig
 	if can_sig:
@@ -4012,8 +3728,21 @@ func _refresh_ui() -> void:
 		undo_channel_btn.remove_theme_color_override("font_color")
 	player_scrap_btn.text = "Scrap (%d)" % human.scrap.size()
 	var can_end_turn: bool = (engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX and engine.winner == -1)
-	end_turn_btn.disabled = not can_end_turn
-	if not can_end_turn:
+	var is_chamber_confirm: bool = (engine.phase == DuelTypes.TurnPhase.END_CHAMBER and engine.active_player == HUMAN_IDX and engine.winner == -1)
+	end_turn_btn.disabled = not (can_end_turn or is_chamber_confirm)
+	if is_chamber_confirm:
+		if pending_chamber_uid != -1:
+			end_turn_btn.text = "CONFIRM CHAMBER ▸"
+		elif flush_chamber_checked:
+			end_turn_btn.text = "FLUSH & DONE ▸"
+		else:
+			end_turn_btn.text = "DONE ▸"
+		end_turn_btn.add_theme_stylebox_override("normal", _make_beveled_btn_box(Color("#115e45"), Color("#34d399"), 4, 10, 14, 5, Color(0.20, 0.92, 0.65, 0.45), 9))
+		end_turn_btn.add_theme_stylebox_override("hover", _make_beveled_btn_box(Color("#167a59"), Color("#6ee7b7"), 4, 10, 14, 5, Color(0.30, 0.98, 0.72, 0.55), 11))
+		end_turn_btn.add_theme_stylebox_override("pressed", _make_beveled_btn_box(Color("#0d4734"), Color("#34d399"), 2, 10, 14, 5))
+		end_turn_btn.add_theme_color_override("font_color", Color("#ecfdf5"))
+		end_turn_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	elif not can_end_turn:
 		end_turn_btn.text = "RIVAL TURN" if (engine.active_player == AI_IDX and engine.winner == -1) else "END TURN"
 		end_turn_btn.add_theme_stylebox_override("disabled", _make_beveled_btn_box(Color("#121724"), Color("#26324a"), 2, 10, 14, 5))
 		end_turn_btn.add_theme_stylebox_override("normal", _make_beveled_btn_box(Color("#121724"), Color("#26324a"), 2, 10, 14, 5))
@@ -4035,14 +3764,18 @@ func _refresh_ui() -> void:
 		end_turn_btn.add_theme_color_override("font_color", Color("#fde68a"))
 		end_turn_btn.add_theme_color_override("font_hover_color", Color.WHITE)
 
-	# Tactile Action Gem + Arcane-Punk Energy Core Rail
+	# Mirrored Player Action Gem + Charge Core Row inside Bottom-Left Hero Totem
 	_clear_children(charge_box)
 	_hud_charge_orbs.clear()
 	var hud_disp_f: Font = DuelTheme.get_display_font()
 
+	var p_res_row := HBoxContainer.new()
+	p_res_row.add_theme_constant_override("separation", 6)
+	charge_box.add_child(p_res_row)
+
 	var act_pill := PanelContainer.new()
 	_hud_act_pill = act_pill
-	act_pill.custom_minimum_size = Vector2(58.0, 40.0)
+	act_pill.custom_minimum_size = Vector2(56.0, 34.0)
 	act_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wire_hud_tooltip(act_pill, "Actions", "Spend 1 Action to play a card or Signature. Cards with ⚡ Chain refund +1 Action.", DuelTheme.ACCENT_PLAYABLE)
 	var has_act: bool = (human.actions_remaining > 0 and engine.active_player == HUMAN_IDX)
@@ -4051,12 +3784,9 @@ func _refresh_ui() -> void:
 		_make_beveled_btn_box(
 			Color("#0e3f2f") if has_act else Color("#121724"),
 			Color("#34d399") if has_act else Color("#26324a"),
-			3 if has_act else 2,
-			20,
-			12,
-			4,
+			2, 10, 8, 3,
 			Color(0.20, 0.92, 0.65, 0.35) if has_act else Color(0, 0, 0, 0),
-			7 if has_act else 0
+			6 if has_act else 0
 		)
 	)
 	var act_lbl := Label.new()
@@ -4065,61 +3795,78 @@ func _refresh_ui() -> void:
 	act_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if hud_disp_f != null:
 		act_lbl.add_theme_font_override("font", hud_disp_f)
-	act_lbl.add_theme_font_size_override("font_size", 16)
+	act_lbl.add_theme_font_size_override("font_size", 15)
 	act_lbl.add_theme_color_override("font_color", Color("#a7f3d0") if has_act else Color("#64748b"))
 	act_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	act_pill.add_child(act_lbl)
-	charge_box.add_child(act_pill)
+	p_res_row.add_child(act_pill)
 
-	# Physical Charge Energy Core Rail (4 glowing sockets, expands if Charge > 4)
+	# Physical Charge Energy Core Rail (mirrors Rival Charge Core + glowing Style orbs!)
 	var tot_chg: int = human.total_charge()
 	var chg_panel := PanelContainer.new()
 	chg_panel.name = "ChargePanel"
-	chg_panel.custom_minimum_size = Vector2(0.0, 40.0)
+	chg_panel.custom_minimum_size = Vector2(0.0, 34.0)
+	chg_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chg_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_wire_hud_tooltip(chg_panel, "Charge (%d)" % tot_chg, "Channel cards from your hand to generate Charge cores and pay card or Signature costs.", Color("#38bdf8"))
 	var chg_rail_sb := DuelTheme.make_pill_box(
 		Color("#0d1526") if tot_chg > 0 else Color("#0c101c"),
 		Color("#38bdf8").darkened(0.25) if tot_chg > 0 else Color("#24304a"),
-		2 if tot_chg > 0 else 1,
-		20,
-		12,
-		4
+		2 if tot_chg > 0 else 1, 10, 8, 3
 	)
 	chg_panel.add_theme_stylebox_override("panel", chg_rail_sb)
 	var chg_h := HBoxContainer.new()
 	chg_h.alignment = BoxContainer.ALIGNMENT_CENTER
-	chg_h.add_theme_constant_override("separation", 6)
+	chg_h.add_theme_constant_override("separation", 5)
 	chg_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chg_panel.add_child(chg_h)
 
+	var chg_dot := Panel.new()
+	chg_dot.custom_minimum_size = Vector2(8.0, 8.0)
+	chg_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chg_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p_dot_sb := StyleBoxFlat.new()
+	p_dot_sb.bg_color = Color("#7dd3fc") if tot_chg > 0 else Color("#64748b")
+	p_dot_sb.set_corner_radius_all(4)
+	chg_dot.add_theme_stylebox_override("panel", p_dot_sb)
+	chg_h.add_child(chg_dot)
+
 	var chg_num := Label.new()
-	chg_num.text = "%d CHG" % tot_chg if tot_chg == 0 else "%d" % tot_chg
+	chg_num.text = "%d" % tot_chg
 	chg_num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if hud_disp_f != null:
 		chg_num.add_theme_font_override("font", hud_disp_f)
-	chg_num.add_theme_font_size_override("font_size", 14 if tot_chg == 0 else 16)
+	chg_num.add_theme_font_size_override("font_size", 15)
 	chg_num.add_theme_color_override("font_color", Color("#7dd3fc") if tot_chg > 0 else Color("#64748b"))
 	chg_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chg_h.add_child(chg_num)
 
-	for st: DuelTypes.Style in human.charge_pips:
-		var orb := PanelContainer.new()
-		var scol: Color = DuelTypes.style_color(st)
-		orb.custom_minimum_size = Vector2(26, 26)
-		orb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_wire_hud_tooltip(orb, "%s Charge" % DuelTypes.style_name(st), "1 %s Charge available to pay costs or trigger Sync [%s]." % [DuelTypes.style_name(st), DuelTypes.style_name(st)], scol.lightened(0.25))
-		var orb_sb := DuelTheme.make_box(scol.darkened(0.32), scol.lightened(0.25), 2, 13, 2)
-		orb_sb.shadow_color = Color(scol.r, scol.g, scol.b, 0.55)
-		orb_sb.shadow_size = 5
-		orb.add_theme_stylebox_override("panel", orb_sb)
-		var orb_c := CenterContainer.new()
-		orb_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		orb_c.add_child(DuelIcon.make_style(st, 13.0))
-		orb.add_child(orb_c)
-		chg_h.add_child(orb)
-		_hud_charge_orbs.append(orb)
-	charge_box.add_child(chg_panel)
+	if not human.charge_pips.is_empty():
+		var chg_flow := HFlowContainer.new()
+		chg_flow.alignment = FlowContainer.ALIGNMENT_CENTER
+		chg_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chg_flow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chg_flow.add_theme_constant_override("h_separation", 4)
+		chg_flow.add_theme_constant_override("v_separation", 4)
+		chg_flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chg_h.add_child(chg_flow)
+
+		for st: DuelTypes.Style in human.charge_pips:
+			var orb := PanelContainer.new()
+			var scol: Color = DuelTypes.style_color(st)
+			orb.custom_minimum_size = Vector2(20, 20)
+			_wire_hud_tooltip(orb, "%s Charge" % DuelTypes.style_name(st), "1 %s Charge available to pay costs or trigger Sync [%s]." % [DuelTypes.style_name(st), DuelTypes.style_name(st)], scol.lightened(0.25))
+			var orb_sb := DuelTheme.make_box(scol.darkened(0.32), scol.lightened(0.25), 1, 10, 1)
+			orb_sb.shadow_color = Color(scol.r, scol.g, scol.b, 0.55)
+			orb_sb.shadow_size = 4
+			orb.add_theme_stylebox_override("panel", orb_sb)
+			var orb_c := CenterContainer.new()
+			orb_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			orb_c.add_child(DuelIcon.make_style(st, 11.0))
+			orb.add_child(orb_c)
+			chg_flow.add_child(orb)
+			_hud_charge_orbs.append(orb)
+	p_res_row.add_child(chg_panel)
 
 	if human.next_attack_bonus_power > 0:
 		charge_box.add_child(_make_hud_chip("+%d PWR" % human.next_attack_bonus_power, DuelTheme.ACCENT_GOLD, DuelTheme.ACCENT_GOLD))
@@ -4253,11 +4000,11 @@ func _record_turn_history_step() -> void:
 func _make_carousel_tile(step_num: int, item: Dictionary, target_view_idx: int) -> PanelContainer:
 	var acc: Color = item.get("accent", DuelTheme.BORDER_BRASS) as Color
 	var tile := PanelContainer.new()
-	tile.custom_minimum_size = Vector2(128.0, 146.0)
-	tile.modulate = Color(1.0, 1.0, 1.0, 0.80)
+	tile.custom_minimum_size = Vector2(162.0, 152.0)
+	tile.modulate = Color(1.0, 1.0, 1.0, 0.86)
 	tile.mouse_filter = Control.MOUSE_FILTER_STOP
 	tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	tile.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.07, 0.10, 0.17, 0.92), acc.darkened(0.15), 2, 10, 6))
+	tile.add_theme_stylebox_override("panel", DuelTheme.make_box(Color(0.07, 0.10, 0.17, 0.92), acc.darkened(0.15), 2, 10, 8))
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 4)
@@ -4269,20 +4016,20 @@ func _make_carousel_tile(step_num: int, item: Dictionary, target_view_idx: int) 
 	vb.add_child(hdr)
 	var step_lbl := Label.new()
 	step_lbl.text = "#%d" % step_num
-	step_lbl.add_theme_font_size_override("font_size", 13)
+	step_lbl.add_theme_font_size_override("font_size", 14)
 	step_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	step_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	step_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hdr.add_child(step_lbl)
 	var b_lbl := Label.new()
 	b_lbl.text = String(item.get("badge", ""))
-	b_lbl.add_theme_font_size_override("font_size", 13)
+	b_lbl.add_theme_font_size_override("font_size", 14)
 	b_lbl.add_theme_color_override("font_color", item.get("badge_col", DuelTheme.ACCENT_GOLD) as Color)
 	b_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hdr.add_child(b_lbl)
 
 	var art_p := PanelContainer.new()
-	art_p.custom_minimum_size = Vector2(0.0, 64.0)
+	art_p.custom_minimum_size = Vector2(0.0, 66.0)
 	art_p.clip_contents = true
 	art_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art_p.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0a0e18"), acc.darkened(0.25), 1, 5, 0))
@@ -4292,7 +4039,7 @@ func _make_carousel_tile(step_num: int, item: Dictionary, target_view_idx: int) 
 		tr.texture = art_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.custom_minimum_size = Vector2(110.0, 64.0)
+		tr.custom_minimum_size = Vector2(142.0, 66.0)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		art_p.add_child(tr)
 	vb.add_child(art_p)
@@ -4300,6 +4047,7 @@ func _make_carousel_tile(step_num: int, item: Dictionary, target_view_idx: int) 
 	var title_l := Label.new()
 	title_l.text = String(item.get("title", ""))
 	title_l.clip_text = true
+	title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_l.add_theme_font_size_override("font_size", 14)
 	title_l.add_theme_color_override("font_color", Color.WHITE)
@@ -4310,7 +4058,7 @@ func _make_carousel_tile(step_num: int, item: Dictionary, target_view_idx: int) 
 	var actor_l := Label.new()
 	actor_l.text = engine.players[actor_idx].hero.display_name if actor_idx < engine.players.size() else ""
 	actor_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	actor_l.add_theme_font_size_override("font_size", 13)
+	actor_l.add_theme_font_size_override("font_size", 14)
 	actor_l.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 	actor_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(actor_l)
@@ -4457,12 +4205,23 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 			if engine.active_player == HUMAN_IDX:
 				if not showed_spotlight:
 					phase_banner_lbl.text = "YOUR TURN"
+					var mat_col := VBoxContainer.new()
+					mat_col.alignment = BoxContainer.ALIGNMENT_CENTER
+					mat_col.add_theme_constant_override("separation", 10)
+					arena_detail_box.add_child(mat_col)
+
+					var mid_line := ColorRect.new()
+					mid_line.custom_minimum_size = Vector2(360, 2)
+					mid_line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+					mid_line.color = Color(0.98, 0.75, 0.14, 0.35)
+					mat_col.add_child(mid_line)
+
 					var hint_lbl := Label.new()
 					hint_lbl.text = "Drag a card up to Play or Channel — or click its buttons below"
 					hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-					hint_lbl.add_theme_font_size_override("font_size", 16)
+					hint_lbl.add_theme_font_size_override("font_size", 15)
 					hint_lbl.add_theme_color_override("font_color", Color("#7e92b5"))
-					arena_detail_box.add_child(hint_lbl)
+					mat_col.add_child(hint_lbl)
 			else:
 				if not showed_spotlight:
 					phase_banner_lbl.text = "%s'S TURN" % rival.hero.display_name.to_upper()
@@ -4470,52 +4229,93 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 		DuelTypes.TurnPhase.COMBAT_GUARD:
 			var atk_name: String = String(engine.combat_ctx.get("attack_name", "Attack"))
 			var atk_pwr: int = int(engine.combat_ctx.get("attack_power", 0))
-			var on_hit_txt: String = String(engine.combat_ctx.get("on_hit_summary", ""))
 			var ignore_sh: bool = bool(engine.combat_ctx.get("ignore_shield", false))
 			var atk_card: CardInstance = engine.combat_ctx.get("card", null) as CardInstance
 			var atk_idx: int = int(engine.combat_ctx.get("attacker_idx", 0))
 			var def_idx: int = int(engine.combat_ctx.get("defender_idx", 1))
 			var atk_p: PlayerState = engine.players[atk_idx]
 			var def_p: PlayerState = engine.players[def_idx]
+			var disp_f: Font = DuelTheme.get_display_font()
 
-			# Visual Combat Clash Row: Attacker Portrait -> Attack Card / Signature Plaque -> Staged Guard & Shield -> Defender Portrait
+			# Side-by-Side Full-Card Clash inside the full-height LoR Arena (zero duplicate Hero badges!)
 			var clash_row := HBoxContainer.new()
 			clash_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			clash_row.add_theme_constant_override("separation", 14)
+			clash_row.add_theme_constant_override("separation", 16)
 			arena_detail_box.add_child(clash_row)
 
-			clash_row.add_child(_make_arena_hero_badge(atk_p, false))
+			var rival_is_attacker: bool = (atk_idx == AI_IDX)
+			var atk_start_off: Vector2 = Vector2(0.0, -34.0) if rival_is_attacker else Vector2(0.0, 34.0)
+			var atk_strike_off: Vector2 = Vector2(0.0, 12.0) if rival_is_attacker else Vector2(0.0, -12.0)
 
-			var sword_lbl := Label.new()
-			sword_lbl.text = "%d PWR ▶" % atk_pwr
-			sword_lbl.add_theme_font_size_override("font_size", 18)
-			sword_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
-			clash_row.add_child(sword_lbl)
+			# LEFT: Full Attacking Card with clear owner tag
+			var atk_col := VBoxContainer.new()
+			atk_col.alignment = BoxContainer.ALIGNMENT_CENTER
+			atk_col.add_theme_constant_override("separation", 5)
+			clash_row.add_child(atk_col)
+
+			var atk_hdr := Label.new()
+			atk_hdr.text = ("%s ATTACKS" % atk_p.hero.display_name.to_upper()) if rival_is_attacker else "YOUR ATTACK"
+			atk_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			atk_hdr.add_theme_font_size_override("font_size", 14)
+			atk_hdr.add_theme_color_override("font_color", Color("#fda4af") if rival_is_attacker else DuelTheme.ACCENT_PLAYABLE)
+			atk_col.add_child(atk_hdr)
 
 			if atk_card != null:
 				var atk_cw := CardWidget.new()
-				atk_cw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 0.84, false, atk_pwr)
+				atk_cw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 0.92, false, atk_pwr)
 				_wire_card_hover(atk_cw, atk_card)
-				var do_lunge: bool = (not fast_ai and _last_animated_combat_card_uid != atk_card.uid)
+				var do_lunge: bool = (not fast_ai and not reduce_motion and _last_animated_combat_card_uid != atk_card.uid)
 				if do_lunge:
 					_last_animated_combat_card_uid = atk_card.uid
-				clash_row.add_child(_wrap_animated_slot(atk_cw, atk_cw.custom_minimum_size, Vector2(-34.0, 0.0), Vector2(14.0, 0.0), do_lunge))
+				atk_col.add_child(_wrap_animated_slot(atk_cw, atk_cw.custom_minimum_size, atk_start_off, atk_strike_off, do_lunge))
 			else:
-				var sig_plaque: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(210, 300))
-				clash_row.add_child(_wrap_animated_slot(sig_plaque, sig_plaque.custom_minimum_size, Vector2(-30.0, 0.0), Vector2(12.0, 0.0), not fast_ai))
-
-			var vs_lbl := Label.new()
-			vs_lbl.text = "▶"
-			vs_lbl.add_theme_font_size_override("font_size", 18)
-			vs_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
-			clash_row.add_child(vs_lbl)
+				var sig_plaque: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(216, 300))
+				atk_col.add_child(_wrap_animated_slot(sig_plaque, sig_plaque.custom_minimum_size, atk_start_off, atk_strike_off, not fast_ai and not reduce_motion))
 
 			if def_idx == HUMAN_IDX:
-				# Staged Guard Zone right next to the Attacking Card!
 				var sel_guard: int = _compute_selected_guard_total(human)
 				var eff_shield: int = 0 if ignore_sh else human.shield
 				var net_dmg: int = maxi(0, maxi(0, atk_pwr - sel_guard) - eff_shield)
+				var tot_block: int = sel_guard + eff_shield
 
+				# CENTER: Compact Vertical Clash Math Pill
+				var math_pill := PanelContainer.new()
+				var pill_col: Color = DuelTheme.ACCENT_DANGER if net_dmg > 0 else DuelTheme.ACCENT_PLAYABLE
+				math_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				math_pill.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#101526"), pill_col, 2, 12, 10))
+				var math_vb := VBoxContainer.new()
+				math_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+				math_vb.add_theme_constant_override("separation", 3)
+				math_pill.add_child(math_vb)
+
+				var m_top := Label.new()
+				m_top.text = "%d ⚔  vs  %d 🛡" % [atk_pwr, tot_block]
+				m_top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				if disp_f != null:
+					m_top.add_theme_font_override("font", disp_f)
+				m_top.add_theme_font_size_override("font_size", 15)
+				m_top.add_theme_color_override("font_color", Color.WHITE)
+				math_vb.add_child(m_top)
+
+				var m_res := Label.new()
+				m_res.text = ("-%d HP" % net_dmg) if net_dmg > 0 else "FULL BLOCK!"
+				m_res.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				if disp_f != null:
+					m_res.add_theme_font_override("font", disp_f)
+				m_res.add_theme_font_size_override("font_size", 16)
+				m_res.add_theme_color_override("font_color", pill_col)
+				math_vb.add_child(m_res)
+
+				if ignore_sh and human.shield > 0:
+					var sh_ig := Label.new()
+					sh_ig.text = "(Shield Ignored)"
+					sh_ig.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					sh_ig.add_theme_font_size_override("font_size", 13)
+					sh_ig.add_theme_color_override("font_color", Color("#fca5a5"))
+					math_vb.add_child(sh_ig)
+				clash_row.add_child(math_pill)
+
+				# RIGHT: Your Full Staged Guard Card(s) + Shield Tile
 				var staged_items: Array[Dictionary] = []
 				for g_uid: int in selected_guard_hand_uids:
 					var gc: CardInstance = human.find_in_hand(g_uid)
@@ -4533,8 +4333,8 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 						Color("#0b1528") if has_defense else Color("#091120"),
 						DuelTheme.ACCENT_GUARD if has_defense else Color("#2b456d"),
 						2,
-						10,
-						8
+						12,
+						10
 					)
 				)
 				var stage_vb := VBoxContainer.new()
@@ -4543,40 +4343,39 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 				guard_stage_box.add_child(stage_vb)
 
 				var stage_hdr := Label.new()
-				var tot_block: int = sel_guard + eff_shield
-				stage_hdr.text = ("🛡 GUARDING (+%d)" % tot_block) if tot_block > 0 else "🛡 GUARD ZONE"
+				stage_hdr.text = ("🛡 YOUR GUARD WALL (+%d)" % tot_block) if tot_block > 0 else "🛡 YOUR GUARD ZONE"
 				stage_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				stage_hdr.add_theme_font_size_override("font_size", 12)
+				stage_hdr.add_theme_font_size_override("font_size", 14)
 				stage_hdr.add_theme_color_override("font_color", Color("#93c5fd") if tot_block > 0 else Color("#64748b"))
 				stage_vb.add_child(stage_hdr)
 
 				var stage_row := HBoxContainer.new()
 				stage_row.alignment = BoxContainer.ALIGNMENT_CENTER
-				stage_row.add_theme_constant_override("separation", 8)
+				stage_row.add_theme_constant_override("separation", 10)
 				stage_vb.add_child(stage_row)
 
 				if staged_items.is_empty():
 					var empty_guard := PanelContainer.new()
-					empty_guard.custom_minimum_size = Vector2(144, 136)
+					empty_guard.custom_minimum_size = Vector2(186, 260)
 					empty_guard.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-					empty_guard.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1424"), Color("#294066"), 1, 8, 10))
+					empty_guard.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0c1424"), Color("#294066"), 1, 10, 12))
 					var eg_vb := VBoxContainer.new()
 					eg_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-					eg_vb.add_theme_constant_override("separation", 6)
+					eg_vb.add_theme_constant_override("separation", 10)
 					empty_guard.add_child(eg_vb)
 					var eg_ico := HBoxContainer.new()
 					eg_ico.alignment = BoxContainer.ALIGNMENT_CENTER
-					eg_ico.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, Color("#3b82f6"), 22.0))
+					eg_ico.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, Color("#3b82f6"), 32.0))
 					eg_vb.add_child(eg_ico)
 					var eg_lbl := Label.new()
-					eg_lbl.text = "Click or drag\ncards to Guard"
+					eg_lbl.text = "Click or drag cards\nhere to Guard"
 					eg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-					eg_lbl.add_theme_font_size_override("font_size", 12)
-					eg_lbl.add_theme_color_override("font_color", Color("#7e92b5"))
+					eg_lbl.add_theme_font_size_override("font_size", 14)
+					eg_lbl.add_theme_color_override("font_color", Color("#94a3b8"))
 					eg_vb.add_child(eg_lbl)
 					stage_row.add_child(empty_guard)
 				else:
-					var g_scale: float = 0.80 if staged_items.size() <= 2 else (0.72 if staged_items.size() == 3 else 0.64)
+					var g_scale: float = 0.88 if staged_items.size() <= 2 else (0.80 if staged_items.size() == 3 else 0.72)
 					var allow_unstage_drag: bool = not (is_tutorial_match and tutorial_stage < 9)
 					for item: Dictionary in staged_items:
 						var sc: CardInstance = item["card"] as CardInstance
@@ -4615,28 +4414,12 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 				clash_row.add_child(guard_stage_box)
 
-				var vs2_lbl := Label.new()
-				vs2_lbl.text = "▶"
-				vs2_lbl.add_theme_font_size_override("font_size", 18)
-				vs2_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
-				clash_row.add_child(vs2_lbl)
-
-				clash_row.add_child(_make_arena_hero_badge(def_p, ignore_sh))
-
-				phase_banner_lbl.text = "DEFEND"
-
-				var sh_part: String = ("  −  %d SHD" % eff_shield) if eff_shield > 0 else (" (Shield Ignored)" if ignore_sh and human.shield > 0 else "")
-				var sub := Label.new()
-				sub.text = "%d PWR  −  %d GRD%s  →  %d DMG" % [atk_pwr, sel_guard, sh_part, net_dmg]
-				sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				sub.add_theme_font_size_override("font_size", 16)
-				sub.add_theme_color_override("font_color", DuelTheme.ACCENT_DANGER if net_dmg > 0 else DuelTheme.ACCENT_PLAYABLE)
-				arena_detail_box.add_child(sub)
+				phase_banner_lbl.text = "DEFEND AGAINST %s  ·  ⚔ %d PWR" % [atk_p.hero.display_name.to_upper(), atk_pwr]
 
 				var confirm_btn := Button.new()
 				confirm_btn.name = "ConfirmGuardBtn"
 				confirm_btn.text = ("🛡  Guard (%d)" % sel_guard) if sel_guard > 0 else "Take Hit"
-				confirm_btn.custom_minimum_size = Vector2(180, 42)
+				confirm_btn.custom_minimum_size = Vector2(184, 42)
 				confirm_btn.add_theme_font_size_override("font_size", 15)
 				DuelTheme.style_action_button(confirm_btn, &"info" if sel_guard > 0 else &"danger", true, 10, 16, 6)
 				confirm_btn.pressed.connect(_on_confirm_guard_pressed)
@@ -4654,15 +4437,39 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 					)
 					arena_action_row.add_child(clear_btn)
 			else:
+				# CENTER: Strike Arrow Pill
+				var strike_pill := PanelContainer.new()
+				strike_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				strike_pill.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(Color("#0d1f18"), DuelTheme.ACCENT_PLAYABLE, 2, 14, 14, 6))
+				var st_lbl := Label.new()
+				st_lbl.text = "⚔ %d PWR  ▶" % atk_pwr
+				if disp_f != null:
+					st_lbl.add_theme_font_override("font", disp_f)
+				st_lbl.add_theme_font_size_override("font_size", 15)
+				st_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
+				strike_pill.add_child(st_lbl)
+				clash_row.add_child(strike_pill)
+
+				# RIGHT: Rival Defending Status + Shield
+				var r_def_col := VBoxContainer.new()
+				r_def_col.alignment = BoxContainer.ALIGNMENT_CENTER
+				r_def_col.add_theme_constant_override("separation", 8)
+				clash_row.add_child(r_def_col)
+
+				var r_status_pill := PanelContainer.new()
+				r_status_pill.add_theme_stylebox_override("panel", DuelTheme.make_pill_box(Color("#121a2e"), Color("#38bdf8"), 2, 12, 14, 10))
+				var r_st_lbl := Label.new()
+				r_st_lbl.text = "🛡 %s DEFENDING..." % rival.hero.display_name.to_upper()
+				if disp_f != null:
+					r_st_lbl.add_theme_font_override("font", disp_f)
+				r_st_lbl.add_theme_font_size_override("font_size", 15)
+				r_st_lbl.add_theme_color_override("font_color", Color("#93c5fd"))
+				r_status_pill.add_child(r_st_lbl)
+				r_def_col.add_child(r_status_pill)
 				if def_p.shield > 0:
-					clash_row.add_child(_make_arena_shield_tile(def_p.shield, ignore_sh))
-					var vs_ai_lbl := Label.new()
-					vs_ai_lbl.text = "▶"
-					vs_ai_lbl.add_theme_font_size_override("font_size", 18)
-					vs_ai_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
-					clash_row.add_child(vs_ai_lbl)
-				clash_row.add_child(_make_arena_hero_badge(def_p, ignore_sh))
-				phase_banner_lbl.text = "%s DEFENDING..." % rival.hero.display_name.to_upper()
+					r_def_col.add_child(_make_arena_shield_tile(def_p.shield, ignore_sh))
+
+				phase_banner_lbl.text = "YOUR ATTACK  ·  ⚔ %d PWR" % atk_pwr
 
 		DuelTypes.TurnPhase.FLICKER_PEEK:
 			if engine.active_player == HUMAN_IDX and not human.deck.is_empty():
@@ -4761,7 +4568,28 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 
 		DuelTypes.TurnPhase.END_CHAMBER:
 			if engine.active_player == HUMAN_IDX:
-				phase_banner_lbl.text = "CHAMBER STEP"
+				var staged_ch: CardInstance = human.find_in_hand(pending_chamber_uid) if pending_chamber_uid != -1 else null
+				if staged_ch != null:
+					phase_banner_lbl.text = "CHAMBER STEP — %s STAGED" % staged_ch.def.display_name.to_upper()
+					var sub_l := Label.new()
+					sub_l.text = "Click Confirm Chamber on the right to lock it in, or click the card in Chamber to return it"
+					sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					sub_l.add_theme_font_size_override("font_size", 15)
+					sub_l.add_theme_color_override("font_color", Color("#fde68a"))
+					arena_detail_box.add_child(sub_l)
+				else:
+					phase_banner_lbl.text = "CHAMBER STEP"
+					var sub_l := Label.new()
+					sub_l.text = (
+						"Click or drag a card to Chamber to stage it — then click Confirm / Done on the right"
+						if (human.chamber == null or flush_chamber_checked) else
+						"Click Flush to swap out %s, or click Done on the right to keep it" % human.chamber.def.display_name
+					)
+					sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					sub_l.add_theme_font_size_override("font_size", 15)
+					sub_l.add_theme_color_override("font_color", Color("#94a3b8"))
+					arena_detail_box.add_child(sub_l)
+
 				if human.chamber != null:
 					var flush_btn := Button.new()
 					flush_btn.text = (
@@ -4777,24 +4605,11 @@ func _refresh_center_arena(human: PlayerState, rival: PlayerState) -> void:
 								tutorial_overlay.nudge()
 							return
 						flush_chamber_checked = not flush_chamber_checked
+						if not flush_chamber_checked:
+							pending_chamber_uid = -1
 						_refresh_ui()
 					)
 					arena_action_row.add_child(flush_btn)
-
-				var skip_btn := Button.new()
-				skip_btn.name = "ChamberDoneBtn"
-				skip_btn.text = "Done"
-				skip_btn.custom_minimum_size = Vector2(128, 40)
-				skip_btn.add_theme_font_size_override("font_size", 15)
-				DuelTheme.style_action_button(skip_btn, &"primary", true, 10, 16, 6)
-				skip_btn.pressed.connect(func() -> void:
-					if is_tutorial_match and tutorial_stage == 9:
-						tutorial_stage = 10
-					var fl: bool = flush_chamber_checked
-					if engine.submit_chamber_step(HUMAN_IDX, fl, -1) and is_online_match and net_mgr != null:
-						net_mgr.send_action("chamber_step", {"flush": fl, "uid": -1})
-				)
-				arena_action_row.add_child(skip_btn)
 
 
 func _wrap_animated_slot(
@@ -4812,15 +4627,20 @@ func _wrap_animated_slot(
 	slot.mouse_filter = Control.MOUSE_FILTER_PASS
 	ctrl.size = final_sz
 	slot.add_child(ctrl)
-	if animate and is_inside_tree():
+	if animate and not reduce_motion and is_inside_tree():
+		ctrl.pivot_offset = final_sz * 0.5
 		ctrl.position = start_offset
+		ctrl.scale = Vector2(0.90, 0.90)
 		ctrl.modulate.a = 0.25
 		var tw: Tween = ctrl.create_tween()
 		tw.tween_property(ctrl, "modulate:a", 1.0, 0.10)
-		tw.parallel().tween_property(ctrl, "position", strike_offset, 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(ctrl, "position", strike_offset, 0.15).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(ctrl, "scale", Vector2(0.95, 1.07), 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(ctrl, "position", Vector2.ZERO, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(ctrl, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	else:
 		ctrl.position = Vector2.ZERO
+		ctrl.scale = Vector2.ONE
 	return slot
 
 
@@ -4860,54 +4680,87 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 			atk_name, atk_pwr, tot_grd + sh_abs, outcome_txt, turn_hint
 		]
 
+		# Side-by-Side Full-Card Resolved Clash (zero duplicate Hero badges, directional vertical entry!)
 		var clash := HBoxContainer.new()
 		clash.alignment = BoxContainer.ALIGNMENT_CENTER
-		clash.add_theme_constant_override("separation", 14)
+		clash.add_theme_constant_override("separation", 16)
 		arena_detail_box.add_child(clash)
 
-		# 1. Attacker Portrait + Attack Card lunging right
-		var atk_port: Dictionary = _make_framed_portrait(Vector2(64, 64), atk_p.hero.accent_color, false)
-		(atk_port["tex"] as TextureRect).texture = _get_hero_portrait(atk_p.hero.id)
-		(atk_port["box"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		clash.add_child(atk_port["box"] as PanelContainer)
+		var rival_is_attacker: bool = (atk_idx == AI_IDX)
+		var anim_on: bool = (should_anim and not reduce_motion)
 
+		# LEFT: Full Attacking Card
+		var atk_col := VBoxContainer.new()
+		atk_col.alignment = BoxContainer.ALIGNMENT_CENTER
+		atk_col.add_theme_constant_override("separation", 5)
+		clash.add_child(atk_col)
+
+		var atk_hdr := Label.new()
+		atk_hdr.text = ("%s ATTACKED" % atk_p.hero.display_name.to_upper()) if rival_is_attacker else "YOUR ATTACK"
+		atk_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		atk_hdr.add_theme_font_size_override("font_size", 14)
+		atk_hdr.add_theme_color_override("font_color", Color("#fda4af") if rival_is_attacker else DuelTheme.ACCENT_PLAYABLE)
+		atk_col.add_child(atk_hdr)
+
+		var atk_start_off: Vector2 = Vector2(0.0, -34.0) if rival_is_attacker else Vector2(0.0, 34.0)
+		var atk_strike_off: Vector2 = Vector2(0.0, 14.0) if rival_is_attacker else Vector2(0.0, -14.0)
 		if atk_card != null:
 			var acw := CardWidget.new()
-			acw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 1.0, false, atk_pwr)
+			acw.setup(atk_card, engine.get_card_effective_cost(atk_idx, atk_card), false, false, false, false, false, false, 0.92, false, atk_pwr)
 			_wire_card_hover(acw, atk_card)
-			clash.add_child(_wrap_animated_slot(acw, acw.custom_minimum_size, Vector2(-36.0, 0.0), Vector2(16.0, 0.0), should_anim))
+			atk_col.add_child(_wrap_animated_slot(acw, acw.custom_minimum_size, atk_start_off, atk_strike_off, anim_on))
 		else:
-			var sig_box: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(228, 320))
-			clash.add_child(_wrap_animated_slot(sig_box, sig_box.custom_minimum_size, Vector2(-30.0, 0.0), Vector2(14.0, 0.0), should_anim))
+			var sig_box: PanelContainer = _make_signature_plaque(atk_p.hero, atk_name, atk_pwr, Vector2(216, 300))
+			atk_col.add_child(_wrap_animated_slot(sig_box, sig_box.custom_minimum_size, atk_start_off, atk_strike_off, anim_on))
 
-		# 2. Central Clash Outcome Badge
+		# CENTER: Clash Outcome Pill
 		var badge := PanelContainer.new()
 		var hit_col: Color = Color("#ff4d6d") if hp_dmg > 0 else DuelTheme.ACCENT_GUARD
 		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		badge.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0d1322"), hit_col, 2, 9, 10))
+		badge.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0d1322"), hit_col, 2, 12, 12))
 		var bl := Label.new()
 		var lines := PackedStringArray()
 		if hp_dmg > 0:
 			lines.append("-%d HP HIT!" % hp_dmg)
 		else:
 			lines.append("BLOCKED!")
-		lines.append("%d PWR vs %d GRD" % [atk_pwr, tot_grd])
+		lines.append("%d ⚔ vs %d 🛡" % [atk_pwr, tot_grd])
 		if sh_abs > 0:
-			lines.append("+%d Shield Absorbed" % sh_abs)
+			lines.append("+%d Shield" % sh_abs)
 		if cc_dmg > 0:
-			lines.append("Counter: -%d HP!" % cc_dmg)
+			lines.append("Counter -%d HP!" % cc_dmg)
 		bl.text = "\n".join(lines)
 		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bl.add_theme_font_size_override("font_size", 14)
+		var cl_disp: Font = DuelTheme.get_display_font()
+		if cl_disp != null:
+			bl.add_theme_font_override("font", cl_disp)
+		bl.add_theme_font_size_override("font_size", 15)
 		bl.add_theme_color_override("font_color", hit_col)
 		badge.add_child(bl)
 		clash.add_child(badge)
-		if should_anim and is_inside_tree():
-			badge.scale = Vector2(0.55, 0.55)
+		if anim_on and is_inside_tree():
+			badge.scale = Vector2(0.60, 0.60)
 			var btw: Tween = badge.create_tween()
 			btw.tween_property(badge, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-		# 3. Committed Guard Card(s) & Chamber Counter Card slamming left + Defender Portrait
+		# RIGHT: Full Committed Guard Card(s)
+		var def_col := VBoxContainer.new()
+		def_col.alignment = BoxContainer.ALIGNMENT_CENTER
+		def_col.add_theme_constant_override("separation", 5)
+		clash.add_child(def_col)
+
+		var def_hdr := Label.new()
+		def_hdr.text = "YOUR GUARD" if rival_is_attacker else ("%s'S GUARD" % def_p.hero.display_name.to_upper())
+		def_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		def_hdr.add_theme_font_size_override("font_size", 14)
+		def_hdr.add_theme_color_override("font_color", Color("#93c5fd"))
+		def_col.add_child(def_hdr)
+
+		var def_lane := HBoxContainer.new()
+		def_lane.alignment = BoxContainer.ALIGNMENT_CENTER
+		def_lane.add_theme_constant_override("separation", 10)
+		def_col.add_child(def_lane)
+
 		var all_guards: Array[CardInstance] = []
 		for gc_v: Variant in guard_cards:
 			var gc: CardInstance = gc_v as CardInstance
@@ -4915,37 +4768,35 @@ func _render_last_event_spotlight(_human: PlayerState, _rival: PlayerState) -> b
 				all_guards.append(gc)
 		if ch_card != null:
 			all_guards.append(ch_card)
+		var def_start_off: Vector2 = Vector2(0.0, 30.0) if rival_is_attacker else Vector2(0.0, -30.0)
+		var def_strike_off: Vector2 = Vector2(0.0, -12.0) if rival_is_attacker else Vector2(0.0, 12.0)
 
 		if all_guards.is_empty():
 			var no_g := PanelContainer.new()
-			no_g.custom_minimum_size = Vector2(138, 76)
+			no_g.custom_minimum_size = Vector2(156, 84)
 			no_g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			no_g.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#141b2c"), DuelTheme.BORDER_SUBTLE, 1, 8, 8))
+			no_g.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#141b2c"), DuelTheme.BORDER_SUBTLE, 1, 10, 10))
 			var nl := Label.new()
 			nl.text = "No Guard\n(0 GRD)"
 			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			nl.add_theme_font_size_override("font_size", 14)
 			nl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 			no_g.add_child(nl)
-			clash.add_child(no_g)
+			def_lane.add_child(no_g)
 		else:
-			var g_scale: float = 1.0 if all_guards.size() <= 2 else 0.88
+			var g_scale: float = 0.88 if all_guards.size() <= 2 else 0.78
 			var shown_g: int = mini(3, all_guards.size())
 			for gi: int in range(shown_g):
 				var gc_inst: CardInstance = all_guards[gi]
 				var gcw := CardWidget.new()
 				gcw.setup(gc_inst, gc_inst.get_base_cost(), false, false, false, false, gc_inst == ch_card, false, g_scale, false)
 				_wire_card_hover(gcw, gc_inst)
-				clash.add_child(_wrap_animated_slot(gcw, gcw.custom_minimum_size, Vector2(36.0, 0.0), Vector2(-14.0, 0.0), should_anim))
+				def_lane.add_child(_wrap_animated_slot(gcw, gcw.custom_minimum_size, def_start_off, def_strike_off, anim_on))
 			if all_guards.size() > 3:
 				var more_l := Label.new()
 				more_l.text = "+%d more" % (all_guards.size() - 3)
-				clash.add_child(more_l)
-
-		var def_port: Dictionary = _make_framed_portrait(Vector2(64, 64), def_p.hero.accent_color, false)
-		(def_port["tex"] as TextureRect).texture = _get_hero_portrait(def_p.hero.id)
-		(def_port["box"] as PanelContainer).size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		clash.add_child(def_port["box"] as PanelContainer)
+				def_lane.add_child(more_l)
 		return true
 
 	if kind == "technique":
@@ -5057,13 +4908,17 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		# Staged Guard cards visually move out of hand and appear next to the attacking card in the Arena!
 		if is_human_guard and g_sel:
 			continue
+		# Staged Chamber card visually moves into the Chamber slot until confirmed!
+		if is_chamber_pick and pending_chamber_uid == c.uid:
+			continue
 		var cw := CardWidget.new()
 		cw.allow_drag_reorder = true
 		var eff_cost: int = engine.get_card_effective_cost(HUMAN_IDX, c)
 		var can_play: bool = engine.can_play_card(HUMAN_IDX, c.uid)
 		var can_channel: bool = engine.can_channel_card(HUMAN_IDX, c.uid)
-		cw.allow_drag_to_play = ((can_play or can_channel) or is_human_guard) and not is_chamber_pick and not (is_tutorial_match and tutorial_stage < 9)
 		var can_chamber_this: bool = is_chamber_pick and engine.can_chamber_card(HUMAN_IDX, c.uid)
+		cw.allow_drag_to_play = (can_play or can_channel or is_human_guard or can_chamber_this) and not (is_tutorial_match and tutorial_stage < 9)
+		cw.allow_drag_anywhere = can_chamber_this and not (is_tutorial_match and tutorial_stage < 9)
 		cw.setup(c, eff_cost, can_play, can_channel, is_human_guard, false, false, can_chamber_this, 1.0, true, _preview_card_power(human, c, false))
 		cw.primary_clicked.connect(_on_hand_card_primary_clicked)
 		cw.channel_clicked.connect(_on_hand_card_channel_clicked)
@@ -5091,14 +4946,40 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 	_known_hand_uids = next_hand_uids
 	_apply_hand_fan(true)
 
+	var staged_ch_card: CardInstance = human.find_in_hand(pending_chamber_uid) if (is_chamber_pick and pending_chamber_uid != -1) else null
 	var ch_lbl := Label.new()
-	ch_lbl.text = "CHAMBER"
+	ch_lbl.text = "STAGED TO CHAMBER" if staged_ch_card != null else "CHAMBER"
 	ch_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ch_lbl.add_theme_font_size_override("font_size", 13)
-	ch_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+	ch_lbl.add_theme_font_size_override("font_size", 14)
+	ch_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE if staged_ch_card != null else DuelTheme.ACCENT_GOLD)
 	chamber_holder.add_child(ch_lbl)
 
-	if human.chamber == null:
+	if staged_ch_card != null:
+		var st_cw := CardWidget.new()
+		st_cw.setup(staged_ch_card, staged_ch_card.get_base_cost(), false, false, true, true, true, false, 1.0, true)
+		st_cw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		st_cw.tooltip_text = "Click to return to Hand"
+		st_cw.primary_clicked.connect(func(_uid: int) -> void:
+			pending_chamber_uid = -1
+			_refresh_ui()
+		)
+		_wire_keyword_tooltip(st_cw)
+
+		var st_slot := Control.new()
+		st_slot.name = "StagedChamberSlot_%d" % staged_ch_card.uid
+		st_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		st_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		st_slot.mouse_filter = Control.MOUSE_FILTER_PASS
+		st_slot.add_child(st_cw)
+		chamber_holder.add_child(st_slot)
+		var sync_st_fn: Callable = func() -> void:
+			if is_instance_valid(st_slot) and is_instance_valid(st_cw):
+				var msz: Vector2 = st_cw.get_combined_minimum_size()
+				st_slot.custom_minimum_size = msz
+				st_cw.size = msz
+		st_cw.minimum_size_changed.connect(sync_st_fn)
+		sync_st_fn.call()
+	elif human.chamber == null:
 		var empty_box := PanelContainer.new()
 		empty_box.custom_minimum_size = Vector2(228, 356)
 		empty_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -5169,9 +5050,10 @@ func _refresh_hand_and_chamber(human: PlayerState) -> void:
 		var ch_w := CardWidget.new()
 		var ch_cost: int = engine.get_card_effective_cost(HUMAN_IDX, human.chamber)
 		var ch_play: bool = engine.can_play_card(HUMAN_IDX, human.chamber.uid)
-		var allow_ch_drag: bool = is_human_guard and not (is_tutorial_match and tutorial_stage < 9)
+		var allow_ch_drag: bool = (is_human_guard or ch_play) and not (is_tutorial_match and tutorial_stage < 9)
 		ch_w.allow_drag_reorder = allow_ch_drag
 		ch_w.allow_drag_to_play = allow_ch_drag
+		ch_w.allow_drag_anywhere = allow_ch_drag
 		ch_w.setup(human.chamber, ch_cost, ch_play, false, is_human_guard, false, true, false, 1.0, true, _preview_card_power(human, human.chamber, true))
 		ch_w.primary_clicked.connect(_on_chamber_card_clicked)
 		if allow_ch_drag:
@@ -5215,7 +5097,7 @@ func _refresh_rival_channel_tracker(rival: PlayerState) -> void:
 	if not rival.channel_zone.is_empty():
 		var live_hdr := Label.new()
 		live_hdr.text = "Channeling (%d)" % rival.channel_zone.size()
-		live_hdr.add_theme_font_size_override("font_size", 13)
+		live_hdr.add_theme_font_size_override("font_size", 14)
 		live_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
 		rival_cycle_vbox.add_child(live_hdr)
 		for rc: CardInstance in rival.channel_zone:
@@ -5225,7 +5107,7 @@ func _refresh_rival_channel_tracker(rival: PlayerState) -> void:
 		if rival.channel_zone.is_empty():
 			var empty_l := Label.new()
 			empty_l.text = "Empty"
-			empty_l.add_theme_font_size_override("font_size", 13)
+			empty_l.add_theme_font_size_override("font_size", 14)
 			empty_l.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 			rival_cycle_vbox.add_child(empty_l)
 		return
@@ -5248,12 +5130,12 @@ func _refresh_rival_channel_tracker(rival: PlayerState) -> void:
 		if not is_face_up:
 			hdr_l.text = "%s · %d Face-Down" % [sec_lbl, rem_count]
 			hdr_l.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
-			hdr_l.add_theme_font_size_override("font_size", 13)
+			hdr_l.add_theme_font_size_override("font_size", 14)
 			sec_v.add_child(hdr_l)
 		else:
 			hdr_l.text = "%s · %d left" % [sec_lbl, rem_count]
 			hdr_l.add_theme_color_override("font_color", DuelTheme.ACCENT_GUARD)
-			hdr_l.add_theme_font_size_override("font_size", 13)
+			hdr_l.add_theme_font_size_override("font_size", 14)
 			sec_v.add_child(hdr_l)
 
 			var b_cards: Array = batch.get("cards", [])
@@ -5284,7 +5166,7 @@ func _refresh_cycle_tracker(human: PlayerState) -> void:
 	if not human.channel_zone.is_empty():
 		var staged_hdr := Label.new()
 		staged_hdr.text = "Channeled (%d)" % human.channel_zone.size()
-		staged_hdr.add_theme_font_size_override("font_size", 13)
+		staged_hdr.add_theme_font_size_override("font_size", 14)
 		staged_hdr.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 		cycle_list_vbox.add_child(staged_hdr)
 		for sc_card: CardInstance in human.channel_zone:
@@ -5296,7 +5178,7 @@ func _refresh_cycle_tracker(human: PlayerState) -> void:
 		if human.channel_zone.is_empty():
 			var empty_l := Label.new()
 			empty_l.text = "Empty"
-			empty_l.add_theme_font_size_override("font_size", 13)
+			empty_l.add_theme_font_size_override("font_size", 14)
 			empty_l.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
 			cycle_list_vbox.add_child(empty_l)
 		return
@@ -5322,7 +5204,8 @@ func _make_hover_card_row(label_txt: String, c: CardInstance) -> PanelContainer:
 	idx_l.text = label_txt
 	idx_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	idx_l.clip_text = true
-	idx_l.add_theme_font_size_override("font_size", 13)
+	idx_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	idx_l.add_theme_font_size_override("font_size", 14)
 	idx_l.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD if c.overclock_stacks > 0 else DuelTheme.TEXT_PRIMARY)
 	idx_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row_h.add_child(idx_l)
@@ -5332,7 +5215,7 @@ func _make_hover_card_row(label_txt: String, c: CardInstance) -> PanelContainer:
 		stat_l.text = "%dP/%dG" % [c.get_base_power(), c.def.guard]
 	else:
 		stat_l.text = "+%dC/%dG" % [c.def.charge, c.def.guard]
-	stat_l.add_theme_font_size_override("font_size", 13)
+	stat_l.add_theme_font_size_override("font_size", 14)
 	stat_l.add_theme_color_override("font_color", scol.lightened(0.3))
 	stat_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row_h.add_child(stat_l)
@@ -5364,9 +5247,9 @@ func _on_hand_card_primary_clicked(card_uid: int) -> void:
 		if not _is_tutorial_action_allowed("chamber", card_uid):
 			return
 		if (human.chamber == null or flush_chamber_checked) and engine.can_chamber_card(HUMAN_IDX, card_uid):
-			var fl: bool = flush_chamber_checked
-			if engine.submit_chamber_step(HUMAN_IDX, fl, card_uid) and is_online_match and net_mgr != null:
-				net_mgr.send_action("chamber_step", {"flush": fl, "uid": card_uid})
+			pending_chamber_uid = -1 if pending_chamber_uid == card_uid else card_uid
+			DuelAudio.play(&"ui_click", 0.0, 0.04)
+			_refresh_ui()
 		return
 
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
@@ -5382,22 +5265,34 @@ func _notification(what: int) -> void:
 		_sync_responsive_sidebar()
 
 
+func _apply_sidebar_trackers_visibility(show_trackers: bool) -> void:
+	_sidebar_trackers_visible = show_trackers
+	if _rival_stack_panel != null:
+		_rival_stack_panel.visible = show_trackers
+	if _your_cycle_panel != null:
+		_your_cycle_panel.visible = show_trackers
+	if _sidebar_top_sp != null:
+		_sidebar_top_sp.visible = not show_trackers
+	if _sidebar_btm_sp != null:
+		_sidebar_btm_sp.visible = not show_trackers
+	if right_sidebar_col != null:
+		right_sidebar_col.custom_minimum_size = Vector2(248.0 if show_trackers else 148.0, 0.0)
+	if sidebar_toggle_btn != null:
+		sidebar_toggle_btn.text = "Panel ▸" if show_trackers else "Panel ◂"
+
+
 func _toggle_right_sidebar() -> void:
 	if right_sidebar_col == null:
 		return
 	_sidebar_user_pinned = true
-	right_sidebar_col.visible = not right_sidebar_col.visible
-	if sidebar_toggle_btn != null:
-		sidebar_toggle_btn.text = "Panel ▸" if right_sidebar_col.visible else "Panel ◂"
+	_apply_sidebar_trackers_visibility(not _sidebar_trackers_visible)
 
 
 func _sync_responsive_sidebar() -> void:
 	if right_sidebar_col == null or _sidebar_user_pinned:
 		return
 	var should_show: bool = size.x >= 1100.0 or size.x <= 1.0
-	right_sidebar_col.visible = should_show
-	if sidebar_toggle_btn != null:
-		sidebar_toggle_btn.text = "Panel ▸" if should_show else "Panel ◂"
+	_apply_sidebar_trackers_visibility(should_show)
 
 
 func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
@@ -5430,18 +5325,38 @@ func _on_hand_card_drag_started(card_uid: int, _gpos: Vector2) -> void:
 		_update_drag_drop_highlight(Vector2(-9999.0, -9999.0))
 		return
 
+	var is_chamber_pick: bool = (
+		engine.phase == DuelTypes.TurnPhase.END_CHAMBER
+		and engine.active_player == HUMAN_IDX
+		and (human.chamber == null or flush_chamber_checked)
+	)
+	if is_chamber_pick:
+		if not engine.can_chamber_card(HUMAN_IDX, card_uid):
+			drag_drop_overlay.visible = false
+			return
+		drag_drop_overlay.visible = true
+		drag_play_zone.visible = true
+		drag_play_zone.modulate.a = 1.0
+		drag_chan_zone.visible = false
+		if drag_play_lbl != null:
+			drag_play_lbl.text = "◎  DROP IN CHAMBER (OR HERE) TO STASH"
+			drag_play_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD)
+		_update_drag_drop_highlight(Vector2(-9999.0, -9999.0))
+		return
+
+	var is_from_chamber: bool = (human.chamber != null and human.chamber.uid == card_uid)
 	var can_p: bool = engine.can_play_card(HUMAN_IDX, card_uid)
-	var can_c: bool = engine.can_channel_card(HUMAN_IDX, card_uid)
+	var can_c: bool = (not is_from_chamber) and engine.can_channel_card(HUMAN_IDX, card_uid)
 	if not can_p and not can_c:
 		drag_drop_overlay.visible = false
 		return
 	drag_drop_overlay.visible = true
 	drag_play_zone.visible = true
-	drag_chan_zone.visible = true
+	drag_chan_zone.visible = not is_from_chamber
 	drag_play_zone.modulate.a = 1.0 if can_p else 0.0
 	drag_chan_zone.modulate.a = 1.0 if can_c else 0.0
 	if drag_play_lbl != null:
-		drag_play_lbl.text = "⚔  DROP HERE TO PLAY"
+		drag_play_lbl.text = "⚔  DROP HERE TO PLAY FROM CHAMBER" if is_from_chamber else "⚔  DROP HERE TO PLAY"
 		drag_play_lbl.add_theme_color_override("font_color", DuelTheme.ACCENT_PLAYABLE)
 	var ci: CardInstance = human.find_in_hand(card_uid)
 	if ci != null and drag_chan_lbl != null:
@@ -5542,10 +5457,26 @@ func _on_hand_card_drag_ended(card_uid: int, gpos: Vector2) -> void:
 				_on_hand_card_primary_clicked(card_uid)
 		return
 
-	if over_chan and engine.can_channel_card(HUMAN_IDX, card_uid):
+	var is_chamber_pick: bool = (
+		engine != null
+		and engine.phase == DuelTypes.TurnPhase.END_CHAMBER
+		and engine.active_player == HUMAN_IDX
+	)
+	if is_chamber_pick:
+		var over_chamber: bool = (chamber_holder != null and chamber_holder.get_global_rect().grow(24.0).has_point(gpos))
+		if over_chamber or over_play:
+			_on_hand_card_primary_clicked(card_uid)
+		return
+
+	var human_p: PlayerState = engine.players[HUMAN_IDX]
+	var is_from_chamber: bool = (human_p.chamber != null and human_p.chamber.uid == card_uid)
+	if over_chan and not is_from_chamber and engine.can_channel_card(HUMAN_IDX, card_uid):
 		_on_hand_card_channel_clicked(card_uid)
 	elif over_play and engine.can_play_card(HUMAN_IDX, card_uid):
-		_on_hand_card_primary_clicked(card_uid)
+		if is_from_chamber:
+			_on_chamber_card_clicked(card_uid)
+		else:
+			_on_hand_card_primary_clicked(card_uid)
 
 
 func _on_staged_guard_drag_started(_card_uid: int, _gpos: Vector2) -> void:
@@ -5686,12 +5617,67 @@ func reorder_hand_visual(card_uid: int, target_idx: int) -> bool:
 	return true
 
 
+func _spawn_channel_orb_trail(start_pos: Vector2, style: DuelTypes.Style, count: int) -> void:
+	if fast_ai or reduce_motion or DisplayServer.get_name() == "headless" or fx_layer == null or charge_box == null or not is_inside_tree():
+		return
+	var target_ctrl: Control = charge_box.find_child("ChargePanel", true, false) as Control
+	if target_ctrl == null:
+		target_ctrl = charge_box
+	var target_pos: Vector2 = target_ctrl.get_global_rect().get_center()
+	var scol: Color = DuelTypes.style_color(style)
+	var orb_n: int = clampi(count, 1, 3)
+	for i: int in range(orb_n):
+		var orb := PanelContainer.new()
+		orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		orb.custom_minimum_size = Vector2(22, 22)
+		orb.size = Vector2(22, 22)
+		orb.pivot_offset = Vector2(11, 11)
+		var orb_sb := DuelTheme.make_box(scol.darkened(0.25), scol.lightened(0.35), 2, 11, 2)
+		orb_sb.shadow_color = Color(scol.r, scol.g, scol.b, 0.70)
+		orb_sb.shadow_size = 8
+		orb.add_theme_stylebox_override("panel", orb_sb)
+		var c := CenterContainer.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(DuelIcon.make_style(style, 11.0))
+		orb.add_child(c)
+		fx_layer.add_child(orb)
+
+		var scatter := Vector2(float(i - 1) * 18.0, float((i % 2) * -14))
+		var p0: Vector2 = start_pos + scatter - Vector2(11, 11)
+		var p1: Vector2 = target_pos - Vector2(11, 11)
+		orb.position = p0
+		orb.scale = Vector2(0.55, 0.55)
+		var delay: float = float(i) * 0.045
+		var tw := orb.create_tween()
+		tw.tween_interval(delay)
+		tw.tween_property(orb, "scale", Vector2(1.22, 1.22), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(orb, "position", p1, 0.30).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(orb, "scale", Vector2(0.2, 0.2), 0.10)
+		tw.parallel().tween_property(orb, "modulate:a", 0.0, 0.10)
+		tw.tween_callback(orb.queue_free)
+
+
 func _on_hand_card_channel_clicked(card_uid: int) -> void:
 	if not _is_tutorial_action_allowed("channel", card_uid):
 		return
 	if engine.can_channel_card(HUMAN_IDX, card_uid):
-		if engine.channel_card(HUMAN_IDX, card_uid) and is_online_match and net_mgr != null:
-			net_mgr.send_action("channel", {"uid": card_uid})
+		var start_center := Vector2.ZERO
+		var ch_style: DuelTypes.Style = DuelTypes.Style.COMMON
+		var ch_amt: int = 1
+		var sl_idx: int = _find_hand_slot_index(card_uid)
+		if sl_idx >= 0 and sl_idx < hand_box.get_child_count():
+			var sl := hand_box.get_child(sl_idx) as Control
+			if sl != null:
+				start_center = sl.get_global_rect().get_center()
+		var hc: CardInstance = engine.players[HUMAN_IDX].find_in_hand(card_uid)
+		if hc != null:
+			ch_style = hc.def.style
+			ch_amt = hc.def.charge
+		if engine.channel_card(HUMAN_IDX, card_uid):
+			if start_center != Vector2.ZERO:
+				_spawn_channel_orb_trail(start_center, ch_style, ch_amt)
+			if is_online_match and net_mgr != null:
+				net_mgr.send_action("channel", {"uid": card_uid})
 
 
 func _on_chamber_card_clicked(card_uid: int) -> void:
@@ -5730,6 +5716,17 @@ func _on_undo_channel_pressed() -> void:
 
 
 func _on_end_turn_pressed() -> void:
+	if engine.phase == DuelTypes.TurnPhase.END_CHAMBER and engine.active_player == HUMAN_IDX:
+		if not _is_tutorial_action_allowed("chamber_done"):
+			return
+		if is_tutorial_match and tutorial_stage == 9:
+			tutorial_stage = 10
+		var fl: bool = flush_chamber_checked
+		var ch_uid: int = pending_chamber_uid
+		pending_chamber_uid = -1
+		if engine.submit_chamber_step(HUMAN_IDX, fl, ch_uid) and is_online_match and net_mgr != null:
+			net_mgr.send_action("chamber_step", {"flush": fl, "uid": ch_uid})
+		return
 	if not _is_tutorial_action_allowed("end_turn"):
 		return
 	if engine.phase == DuelTypes.TurnPhase.MAIN and engine.active_player == HUMAN_IDX:
@@ -5958,14 +5955,24 @@ func _leave_online_room_if_active() -> void:
 	AI_IDX = 1
 
 
-func show_splash_menu() -> void:
+func _hide_duel_board_for_nav() -> void:
 	_leave_online_room_if_active()
 	_hide_hover_preview()
+	if outer_margin != null:
+		outer_margin.visible = false
+	if tutorial_overlay != null:
+		tutorial_overlay.visible = false
 	menu_modal.visible = false
 	scrap_modal.visible = false
 	codex_modal.visible = false
 	log_modal.visible = false
 	hero_select_modal.visible = false
+	if settings_modal != null:
+		settings_modal.visible = false
+
+
+func show_splash_menu() -> void:
+	_hide_duel_board_for_nav()
 	if deckbuilder_screen != null:
 		deckbuilder_screen.visible = false
 	if battle_setup_screen != null:
@@ -5979,14 +5986,8 @@ func show_splash_menu() -> void:
 
 
 func show_heroes_screen(initial_hero_id: StringName = &"") -> void:
-	_leave_online_room_if_active()
-	_hide_hover_preview()
+	_hide_duel_board_for_nav()
 	DuelAudio.play(&"ui_click", 0.0)
-	menu_modal.visible = false
-	scrap_modal.visible = false
-	codex_modal.visible = false
-	log_modal.visible = false
-	hero_select_modal.visible = false
 	if splash_menu != null:
 		splash_menu.visible = false
 	if deckbuilder_screen != null:
@@ -6000,14 +6001,8 @@ func show_heroes_screen(initial_hero_id: StringName = &"") -> void:
 
 
 func show_deckbuilder(deck_id: String = "") -> void:
-	_leave_online_room_if_active()
-	_hide_hover_preview()
+	_hide_duel_board_for_nav()
 	DuelAudio.play(&"ui_click", 0.0)
-	menu_modal.visible = false
-	scrap_modal.visible = false
-	codex_modal.visible = false
-	log_modal.visible = false
-	hero_select_modal.visible = false
 	if splash_menu != null:
 		splash_menu.visible = false
 	if heroes_screen != null:
@@ -6023,14 +6018,8 @@ func show_deckbuilder(deck_id: String = "") -> void:
 
 
 func show_battle_setup(preselect_deck_id: String = "") -> void:
-	_leave_online_room_if_active()
-	_hide_hover_preview()
+	_hide_duel_board_for_nav()
 	DuelAudio.play(&"ui_click", 0.0)
-	menu_modal.visible = false
-	scrap_modal.visible = false
-	codex_modal.visible = false
-	log_modal.visible = false
-	hero_select_modal.visible = false
 	if splash_menu != null:
 		splash_menu.visible = false
 	if heroes_screen != null:
@@ -6075,108 +6064,17 @@ func _open_scrap_modal(p_idx: int) -> void:
 
 func _open_codex_modal(style_filter: int) -> void:
 	_hide_hover_preview()
-	codex_filter_style = style_filter
-	_refresh_codex_grid()
-	codex_modal.visible = true
-	var close_b := codex_modal.find_child("CloseCodexBtn", true, false) as Button
-	if close_b != null:
-		close_b.grab_focus()
-
-
-func _warm_codex_batch(batch_size: int, max_usec: int = 0) -> void:
-	if _codex_warm_done or codex_grid == null:
-		return
-	var start_usec: int = Time.get_ticks_usec()
-	if _codex_sorted_defs.is_empty():
-		_codex_sorted_defs = CardCatalog.get_all_deck_cards()
-		_codex_sorted_defs.sort_custom(func(a: CardDef, b: CardDef) -> bool:
-			var a_has_art: bool = not a.art_path.is_empty()
-			var b_has_art: bool = not b.art_path.is_empty()
-			if a_has_art != b_has_art:
-				return a_has_art
-			if a.style != b.style:
-				return int(a.style) < int(b.style)
-			if a.cost != b.cost:
-				return a.cost < b.cost
-			return a.display_name < b.display_name
-		)
-	var end_idx: int = mini(_codex_warm_idx + batch_size, _codex_sorted_defs.size())
-	while _codex_warm_idx < end_idx:
-		var cdef: CardDef = _codex_sorted_defs[_codex_warm_idx]
-		var dummy := CardInstance.new(0, cdef, 0)
-		var cw := CardWidget.new()
-		cw.allow_hover_tilt = false
-		cw.setup(dummy, cdef.cost, false, false, false, false, false, false, 1.0, false)
-		_wire_keyword_tooltip(cw)
-		codex_grid.add_child(cw)
-		_codex_entries.append({
-			"def": cdef,
-			"widget": cw,
-			"hay": (cdef.display_name + " " + cdef.rules_text + " " + DuelTypes.style_name(cdef.style)).to_lower(),
-			"rules_lower": cdef.rules_text.to_lower(),
-		})
-		_codex_warm_idx += 1
-		if max_usec > 0 and (Time.get_ticks_usec() - start_usec) >= max_usec:
-			break
-	if _codex_warm_idx >= _codex_sorted_defs.size():
-		_codex_empty_lbl = Label.new()
-		_codex_empty_lbl.text = "No cards match your current filters — click Clear Filters to see all %d cards." % _codex_sorted_defs.size()
-		_codex_empty_lbl.add_theme_font_size_override("font_size", 16)
-		_codex_empty_lbl.add_theme_color_override("font_color", DuelTheme.TEXT_MUTED)
-		_codex_empty_lbl.visible = false
-		codex_grid.add_child(_codex_empty_lbl)
-		_codex_warm_done = true
-
-
-func _ensure_codex_cards_built() -> void:
-	if not _codex_warm_done:
-		_warm_codex_batch(999)
+	if codex_modal != null:
+		codex_modal.open_with_style(style_filter)
+		_codex_entries = codex_modal.entries
 
 
 func _refresh_codex_grid() -> void:
-	_ensure_codex_cards_built()
-	for st_key: Variant in codex_style_btns.keys():
-		var sb: Button = codex_style_btns[st_key] as Button
-		if sb != null:
-			var is_sel: bool = (int(st_key) == codex_filter_style)
-			DuelTheme.style_action_button(sb, &"accent" if is_sel else &"neutral", is_sel, 7, 10, 4)
-
-	var kw_lower: String = codex_filter_keyword.to_lower()
-	var shown: int = 0
-	for entry: Dictionary in _codex_entries:
-		var cdef: CardDef = entry["def"] as CardDef
-		var cw: CardWidget = entry["widget"] as CardWidget
-		var ok: bool = true
-		if codex_filter_style >= 0 and int(cdef.style) != codex_filter_style:
-			ok = false
-		elif codex_filter_type >= 0 and int(cdef.card_type) != codex_filter_type:
-			ok = false
-		elif codex_filter_cost >= 0:
-			if codex_filter_cost == 3:
-				if cdef.cost < 3:
-					ok = false
-			elif cdef.cost != codex_filter_cost:
-				ok = false
-		if ok and codex_filter_charge >= 0 and cdef.charge != codex_filter_charge:
-			ok = false
-		if ok and not kw_lower.is_empty():
-			if codex_filter_keyword == "Chain":
-				if not cdef.grants_action:
-					ok = false
-			elif not String(entry["rules_lower"]).contains(kw_lower):
-				ok = false
-		if ok and not codex_search_text.is_empty():
-			if not String(entry["hay"]).contains(codex_search_text):
-				ok = false
-		cw.visible = ok
-		if ok:
-			shown += 1
-
-	if _codex_empty_lbl != null:
-		_codex_empty_lbl.visible = (shown == 0)
-
-	var filter_name: String = "All Styles" if codex_filter_style < 0 else DuelTypes.style_name(codex_filter_style as DuelTypes.Style)
-	codex_title_lbl.text = "CARD GALLERY — %s (%d / %d)" % [filter_name, shown, _codex_entries.size()]
+	if codex_modal != null:
+		codex_modal.search_text = codex_search_text
+		codex_modal.filter_keyword = codex_filter_keyword
+		codex_modal.refresh_grid()
+		_codex_entries = codex_modal.entries
 
 
 func _toggle_log_modal() -> void:

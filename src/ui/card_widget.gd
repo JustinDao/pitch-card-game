@@ -511,6 +511,7 @@ func _rebuild_visuals(compact_scale: float) -> void:
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if disp_f != null:
 		title_lbl.add_theme_font_override("font", disp_f)
 	var name_len: int = card.def.display_name.length()
@@ -1005,3 +1006,133 @@ func _gui_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_accept"):
 		primary_clicked.emit(card.uid)
 		accept_event()
+
+
+func setup_guard_plaque(
+	p_card: CardInstance,
+	p_from_chamber: bool = false,
+	p_show_return: bool = true,
+	p_interactive: bool = true
+) -> void:
+	card = p_card
+	effective_cost = p_card.get_base_cost()
+	can_play_now = false
+	can_channel_now = false
+	guard_mode = true
+	guard_selected = p_show_return
+	chamber_select_mode = false
+	interactive_hover = p_interactive
+	allow_hover_tilt = false
+	allow_drag_to_play = false
+	if not allow_drag_reorder:
+		_left_pressing = false
+		is_being_dragged = false
+		top_level = false
+		z_index = 0
+	for child: Node in get_children():
+		remove_child(child)
+		child.queue_free()
+
+	var plaque_sz := Vector2(184.0, 114.0 if p_show_return else 94.0)
+	custom_minimum_size = plaque_sz
+	size = plaque_sz
+	pivot_offset = plaque_sz * 0.5
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mouse_filter = Control.MOUSE_FILTER_PASS
+
+	var style_col: Color = DuelTypes.style_color(card.def.style)
+	var eff_grd: int = card.get_effective_guard(p_from_chamber)
+	var base_grd: int = card.def.guard
+	var grd_delta: int = eff_grd - base_grd
+
+	var sb := DuelTheme.make_box(Color("#0f1b33"), DuelTheme.ACCENT_GUARD, 2, 10, 6)
+	sb.shadow_color = Color(0.22, 0.74, 0.97, 0.28)
+	sb.shadow_size = 6
+	add_theme_stylebox_override("panel", sb)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(vb)
+
+	# Top Art Strip + Guard Badge
+	var top_h := HBoxContainer.new()
+	top_h.add_theme_constant_override("separation", 6)
+	top_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top_h)
+
+	var art_p := PanelContainer.new()
+	art_p.custom_minimum_size = Vector2(96.0, 52.0)
+	art_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	art_p.clip_contents = true
+	art_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	art_p.add_theme_stylebox_override("panel", DuelTheme.make_box(Color("#0a0e18"), style_col.darkened(0.2), 1, 6, 0))
+	var art_tex: Texture2D = get_card_art_texture(card.def.art_path)
+	if art_tex != null:
+		var tr := TextureRect.new()
+		tr.texture = art_tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.custom_minimum_size = Vector2(96.0, 52.0)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_p.add_child(tr)
+	top_h.add_child(art_p)
+
+	# Bold Guard Plate (emerald if Counter-buffed!)
+	var disp_f: Font = DuelTheme.get_display_font()
+	var grd_bd: Color = Color("#4ade80") if grd_delta > 0 else DuelTheme.ACCENT_GUARD
+	var grd_bg: Color = Color("#065f46") if grd_delta > 0 else Color("#122d5c")
+	var grd_plate := PanelContainer.new()
+	grd_plate.name = "GuardPlate"
+	grd_plate.custom_minimum_size = Vector2(58.0, 52.0)
+	grd_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grd_plate.add_theme_stylebox_override("panel", DuelTheme.make_box(grd_bg, grd_bd, 2, 8, 2))
+	var grd_vb := VBoxContainer.new()
+	grd_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	grd_vb.add_theme_constant_override("separation", -2)
+	grd_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grd_plate.add_child(grd_vb)
+	var grd_row := HBoxContainer.new()
+	grd_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	grd_row.add_theme_constant_override("separation", 3)
+	grd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grd_row.add_child(DuelIcon.make_kind(DuelIcon.Kind.STAT_GUARD, grd_bd.lightened(0.2), 14.0))
+	var grd_num := Label.new()
+	grd_num.text = "%d" % eff_grd
+	if disp_f != null:
+		grd_num.add_theme_font_override("font", disp_f)
+	grd_num.add_theme_font_size_override("font_size", 20)
+	grd_num.add_theme_color_override("font_color", Color("#86efac") if grd_delta > 0 else Color.WHITE)
+	grd_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	grd_row.add_child(grd_num)
+	grd_vb.add_child(grd_row)
+	if grd_delta > 0:
+		var dl := Label.new()
+		dl.text = "+%d CTR" % grd_delta
+		dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dl.add_theme_font_size_override("font_size", 9)
+		dl.add_theme_color_override("font_color", Color("#bbf7d0"))
+		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grd_vb.add_child(dl)
+	top_h.add_child(grd_plate)
+
+	# Full unclipped Card Name
+	var name_l := Label.new()
+	name_l.text = card.get_title_with_overclock() + (" · CHM" if p_from_chamber else "")
+	name_l.clip_text = true
+	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.add_theme_font_size_override("font_size", 13)
+	name_l.add_theme_color_override("font_color", DuelTheme.ACCENT_GOLD if card.overclock_stacks > 0 else Color.WHITE)
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(name_l)
+
+	# Bottom Return Button (when staging in COMBAT_GUARD)
+	if p_show_return:
+		var ret_btn := Button.new()
+		ret_btn.text = "✕ Return"
+		ret_btn.custom_minimum_size = Vector2(0.0, 22.0)
+		ret_btn.add_theme_font_size_override("font_size", 11)
+		DuelTheme.style_action_button(ret_btn, &"neutral", false, 6, 8, 2)
+		ret_btn.pressed.connect(func() -> void: primary_clicked.emit(card.uid))
+		vb.add_child(ret_btn)

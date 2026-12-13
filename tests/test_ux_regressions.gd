@@ -288,6 +288,10 @@ func _run() -> void:
 		"res://src/ui/deckbuilder_screen.gd",
 		"res://src/ui/heroes_screen.gd",
 		"res://src/ui/splash_menu.gd",
+		"res://src/ui/ui_components.gd",
+		"res://src/ui/hero_totem_widget.gd",
+		"res://src/ui/card_gallery_modal.gd",
+		"res://src/ui/duel_icon.gd",
 	]
 	var bad_syms: Array[String] = []
 	for fp: String in ui_files:
@@ -295,6 +299,102 @@ func _run() -> void:
 		if txt.contains("◆"):
 			bad_syms.append(fp + " contains ◆")
 	_assert(bad_syms.is_empty(), "Zero ◆ symbols remain in UI scripts (use ● for Charge): %s" % ", ".join(bad_syms))
+
+	# 7b. TYPOGRAPHY FLOOR & ELLIPSIS LINT (Prevent tiny <=12px text or un-ellipsized hard clipping!)
+	var tiny_font_hits: Array[String] = []
+	var bad_clip_hits: Array[String] = []
+	var tiny_re := RegEx.new()
+	tiny_re.compile("font_size\"\\s*,\\s*(8|9|10|11|12)\\b")
+	for fp: String in ui_files:
+		var src: String = FileAccess.get_file_as_string(fp)
+		var lines: PackedStringArray = src.split("\n")
+		for li: int in range(lines.size()):
+			var ln: String = lines[li]
+			if fp != "res://src/ui/card_widget.gd" and tiny_re.search(ln) != null:
+				tiny_font_hits.append("%s:%d (%s)" % [fp.get_file(), li + 1, ln.strip_edges()])
+			if ln.contains(".clip_text = true"):
+				var next_ln: String = lines[li + 1] if (li + 1 < lines.size()) else ""
+				if not next_ln.contains("OVERRUN_TRIM_ELLIPSIS"):
+					bad_clip_hits.append("%s:%d" % [fp.get_file(), li + 1])
+	_assert(tiny_font_hits.is_empty(), "Zero sub-13px UI font_size overrides outside CardWidget (found: %s)" % ", ".join(tiny_font_hits))
+	_assert(bad_clip_hits.is_empty(), "Every clip_text = true pairs with OVERRUN_TRIM_ELLIPSIS (missing: %s)" % ", ".join(bad_clip_hits))
+
+	# -----------------------------------------------------------------------
+	# 8. DRAG-TO-CHAMBER (END_CHAMBER) & DRAG-FROM-CHAMBER-TO-PLAY (MAIN)
+	# -----------------------------------------------------------------------
+	screen.start_selected_match(&"sera", true, &"orin")
+	await _pump(2)
+	var h_ch: PlayerState = screen.engine.players[0]
+	screen.engine.phase = DuelTypes.TurnPhase.END_CHAMBER
+	screen.engine.active_player = 0
+	h_ch.chamber = null
+	screen._refresh_ui()
+	await _pump(2)
+	var ch_cand_slot := screen.hand_box.get_child(0) as Control
+	var ch_cand_cw := ch_cand_slot.get_child(0) as CardWidget
+	var ch_cand_uid: int = ch_cand_cw.card.uid
+	_assert(ch_cand_cw.allow_drag_to_play and ch_cand_cw.allow_drag_anywhere, "Hand card allows drag-to-Chamber during END_CHAMBER")
+	var ch_center: Vector2 = screen.chamber_holder.get_global_rect().get_center()
+	screen._on_hand_card_drag_started(ch_cand_uid, ch_cand_cw.global_position)
+	screen._on_hand_card_drag_ended(ch_cand_uid, ch_center)
+	await _pump(2)
+	_assert(screen.pending_chamber_uid == ch_cand_uid, "Dragging hand card onto Chamber during END_CHAMBER stages it for confirmation")
+	_assert(not screen.end_turn_btn.disabled and screen.end_turn_btn.text.contains("CONFIRM CHAMBER"), "Centerline End Turn button becomes CONFIRM CHAMBER")
+	screen._on_end_turn_pressed()
+	await _pump(2)
+	_assert(h_ch.chamber != null and h_ch.chamber.uid == ch_cand_uid, "Confirming Chamber via centerline button stashes the staged card in Chamber")
+
+	# Now test dragging a 0-cost card FROM Chamber into Arena to Play it during MAIN!
+	var ch_play_card := CardInstance.new(9222, CardCatalog.get_card_def(&"arc_capacitor"), 0)
+	ch_play_card.zone = DuelTypes.Zone.CHAMBER
+	h_ch.chamber = ch_play_card
+	screen.engine.phase = DuelTypes.TurnPhase.MAIN
+	screen.engine.active_player = 0
+	h_ch.actions_remaining = 1
+	screen._refresh_ui()
+	await _pump(2)
+	var ch_slot_n := screen.chamber_holder.find_child("ChamberSlot_%d" % ch_play_card.uid, true, false) as Control
+	_assert(ch_slot_n != null and ch_slot_n.get_child_count() > 0, "Chamber card renders in ChamberSlot")
+	var ch_w := ch_slot_n.get_child(0) as CardWidget
+	_assert(ch_w.allow_drag_reorder and ch_w.allow_drag_to_play, "Playable Chamber card allows drag-to-Play during MAIN")
+	screen._on_hand_card_drag_started(ch_play_card.uid, ch_w.global_position)
+	screen._on_hand_card_drag_ended(ch_play_card.uid, screen.arena_panel_ref.get_global_rect().get_center())
+	await _pump(2)
+	_assert(h_ch.chamber == null, "Dragging playable Chamber card into Arena plays it from Chamber")
+
+	# -----------------------------------------------------------------------
+	# 9. FULL NAVIGATION FLOW & Z-INDEX LAYERING AUDIT (No Arena Bleed-Through!)
+	# -----------------------------------------------------------------------
+	_assert(
+		screen.splash_menu.z_index >= 50 and screen.heroes_screen.z_index >= 50
+		and screen.deckbuilder_screen.z_index >= 50 and screen.battle_setup_screen.z_index >= 50,
+		"All full-screen nav views have z_index >= 50 (above Arena carousel=18 & drop_margin=25)"
+	)
+	_assert(
+		screen.menu_modal.z_index >= 60 and screen.log_modal.z_index >= 60
+		and screen.scrap_modal.z_index >= 60 and screen.codex_modal.z_index >= 65
+		and screen.settings_modal.z_index >= 90,
+		"All modals layer cleanly above nav views and Arena widgets (menu/log/scrap>=60, gallery>=65, settings>=90)"
+	)
+	screen.show_splash_menu()
+	await _pump(2)
+	_assert(screen.splash_menu.visible and not screen.outer_margin.visible, "Battle -> Main Menu hides Duel Board completely (zero carousel bleed-through)")
+	screen._open_codex_modal(-1)
+	await _pump(1)
+	_assert(screen.codex_modal.visible and screen.codex_modal.z_index > screen.splash_menu.z_index, "Main Menu -> Gallery opens cleanly above SplashMenu")
+	screen.codex_modal.visible = false
+	screen.show_heroes_screen()
+	await _pump(1)
+	_assert(screen.heroes_screen.visible and not screen.splash_menu.visible and not screen.outer_margin.visible, "Main Menu -> Heroes hides SplashMenu and Duel Board")
+	screen.show_battle_setup()
+	await _pump(1)
+	_assert(screen.battle_setup_screen.visible and not screen.heroes_screen.visible and not screen.outer_margin.visible, "Heroes -> Battle Setup hides Heroes and Duel Board")
+	screen.show_deckbuilder()
+	await _pump(1)
+	_assert(screen.deckbuilder_screen.visible and not screen.battle_setup_screen.visible and not screen.outer_margin.visible, "Battle Setup -> Deckbuilder hides Battle Setup and Duel Board")
+	screen.start_selected_match(&"sera", true, &"orin")
+	await _pump(2)
+	_assert(screen.outer_margin.visible and not screen.deckbuilder_screen.visible and not screen.splash_menu.visible, "Starting a match restores Duel Board and hides all nav views")
 
 	screen.queue_free()
 	await _pump(2)

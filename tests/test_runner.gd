@@ -819,13 +819,17 @@ func test_ui_layout_and_focus_multi_res() -> bool:
 		await process_frame
 		check(ui.codex_modal.visible and _count_offscreen_controls(ui, screen_rect, sz) == 0, "codex_modal_within_bounds_%dx%d" % [sz.x, sz.y])
 		if ui.codex_grid.get_child_count() > 1:
-			var ref_h: float = (ui.codex_grid.get_child(0) as Control).size.y
+			var ref_h: float = -1.0
 			var height_mismatch: int = 0
-			for ci: int in range(1, ui.codex_grid.get_child_count()):
+			for ci: int in range(ui.codex_grid.get_child_count()):
 				var ch_ctrl := ui.codex_grid.get_child(ci) as Control
-				if not is_equal_approx(ch_ctrl.size.y, ref_h):
+				if ch_ctrl == null or not (ch_ctrl is CardWidget) or not ch_ctrl.visible:
+					continue
+				if ref_h < 0.0:
+					ref_h = ch_ctrl.size.y
+				elif not is_equal_approx(ch_ctrl.size.y, ref_h):
 					height_mismatch += 1
-			check(height_mismatch == 0, "all_56_codex_cards_uniform_height_%dx%d" % [sz.x, sz.y], "mismatches=%d" % height_mismatch)
+			check(ref_h > 0.0 and height_mismatch == 0, "all_56_codex_cards_uniform_height_%dx%d" % [sz.x, sz.y], "mismatches=%d" % height_mismatch)
 		ui.codex_modal.visible = false
 
 		vp.free()
